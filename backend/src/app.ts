@@ -8,6 +8,7 @@ import { logger } from "./utils/logger";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { prisma } from "./config/prisma";
 import { redis } from "./config/redis";
+import { qdrant, QDRANT_COLLECTION } from "./config/qdrant";
 import { authRoutes } from "./modules/auth/auth.routes";
 import { usersRoutes } from "./modules/users/users.routes";
 import { trainingRoutes } from "./modules/training/training.routes";
@@ -62,6 +63,12 @@ export function createApp(): Express {
       checks.redis = pong === "PONG" ? "ok" : pong;
     } catch (err) {
       checks.redis = (err as Error).message;
+    }
+    try {
+      await qdrant.getCollection(QDRANT_COLLECTION);
+      checks.qdrant = "ok";
+    } catch (err) {
+      checks.qdrant = (err as Error).message;
     }
     const ready = Object.values(checks).every((v) => v === "ok");
     res.status(ready ? 200 : 503).json({ ok: ready, checks });
