@@ -46,13 +46,13 @@
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | **Next.js 14 (App Router) + TypeScript + Tailwind CSS + shadcn/ui** | SSR, fast, mobile-friendly, great component library, easy Vercel deploy. |
-| Backend | **Node.js 20 + Express + TypeScript** | You asked for it. Simple, well-known, easy to deploy. |
+| Frontend | **Next.js 16.2.4 (App Router) + React 19 + TypeScript + Tailwind v4** (CSS-based config via `@theme`) | SSR, fast, mobile-friendly, easy Vercel deploy. shadcn skipped for MVP — building plain Tailwind components. |
+| Backend | **Node.js 20 + Express + TypeScript + `tsx watch`** | tsx is the modern ts-node-dev replacement: faster (esbuild), native TS, no extra config. |
 | Relational DB | **PostgreSQL 16** | Strong, free, perfect for users/modules/progress. |
 | Vector DB | **Qdrant** | Yes — Qdrant is a great fit. Open-source, simple HTTP API, has Qdrant Cloud for free tier. Handles chunking metadata cleanly. |
 | ORM | **Prisma** | Type-safe, generates SQL migrations, very beginner-friendly. |
 | Auth (admin) | **Email + password (bcrypt) + JWT** | Simple, stateless. |
-| Auth (user) | **Phone + OTP via Twilio Verify** (or MSG91 in India) | Industry standard, cheap, no password headaches. |
+| Auth (user) | **Phone + OTP** — bcrypt-hashed code in **Redis** (10-min TTL, single-use); SMS dispatch via Twilio Verify (or MSG91) in prod, console-fallback in dev | No row-bloat for ephemeral codes; SMS provider pluggable. |
 | File parsing | `pdf-parse`, `mammoth` (docx), `officeparser` (pptx), `tesseract.js` (images OCR) | Free, runs in Node. |
 | Embeddings | **OpenAI `text-embedding-3-small`** (1536 dims) | Cheapest good-quality embeddings. Swap later if needed. |
 | LLM | **OpenAI `gpt-4o-mini`** for chat / quiz checking / intent classification | Fast, cheap, strong at Hinglish. Single provider keeps things simple. |
@@ -64,7 +64,7 @@
 | File storage | **AWS S3** (prod), local `./uploads` folder (dev) | Standard. |
 | Containers | **Docker + docker-compose** for local dev | One command to run everything. |
 | Deploy FE | **Vercel** | Push → live. |
-| Deploy BE | **AWS ECS Fargate** behind ALB, or simpler: **single EC2 t3.small + PM2 + Nginx + Certbot** | EC2 is faster to ship in 2 days; ECS is the "proper" path. We'll start with EC2. |
+| Deploy BE | **Single EC2 t3.small + Docker + Nginx + Certbot** | Faster to ship in 5 days than ECS. Migrate to ECS Fargate in Phase 2 when autoscaling matters. |
 | Deploy DB | **AWS RDS Postgres (db.t3.micro)** | Managed, backups included. |
 | Deploy Qdrant | **Qdrant Cloud free cluster** | 1 GB free, no devops. |
 
@@ -165,15 +165,9 @@ model User {
 
 enum UserStatus { ACTIVE  CLOSED }
 
-model OtpCode {
-  id        String   @id @default(uuid())
-  phone     String
-  codeHash  String
-  expiresAt DateTime
-  used      Boolean  @default(false)
-  createdAt DateTime @default(now())
-  @@index([phone])
-}
+// OTPs intentionally NOT modelled here. They live in Redis with a 10-minute
+// TTL (key: `otp:<phone>`, value: bcrypt hash) — see backend/src/utils/otp.ts.
+// A Postgres row per ephemeral code would only grow forever with dead data.
 
 model TrainingModule {
   id          String    @id @default(uuid())
@@ -278,6 +272,8 @@ model RagEval {
 
 ## Section 4 — Day-by-Day, Hour-by-Hour Plan
 
+> ⚠️ **Reference only.** This section was authored for the original 3-day plan. Scope was expanded to 5 days on 2026-05-06 (auto-generated sections + a more deliberate frontend wizard). For the live breakdown, see [progress.md](progress.md). The architectural decisions below (deps, stack, AI pipeline) are still correct.
+
 ### **DAY 1 — Foundations + Admin + Ingestion**
 
 #### 🕘 Hour 0–1 · Project bootstrap
@@ -295,9 +291,9 @@ model RagEval {
      ```
    - Dev deps:
      ```
-     typescript ts-node-dev prisma vitest supertest
-     @types/express @types/cors @types/jsonwebtoken @types/bcrypt
-     @types/multer @types/node @types/uuid
+     typescript tsx prisma vitest supertest
+     @types/express @types/cors @types/jsonwebtoken @types/bcryptjs
+     @types/multer @types/node @types/uuid @types/cookie-parser @types/opossum
      eslint prettier
      ```
    - `npx tsc --init`, set `outDir: dist`, `rootDir: src`, `strict: true`, `esModuleInterop: true`.
@@ -785,4 +781,4 @@ That's it. No global installs needed beyond Docker.
 
 ---
 
-*End of plan. Start with Section 4 → Day 1 → Hour 0–1. Don't skip the Day 1 demo gate.*
+*End of plan-of-record. **For the live day-by-day breakdown and current state, see [progress.md](progress.md).** Section 4 below was written for the original 3-day plan; it remains for reference but the active checklist is in progress.md.*
