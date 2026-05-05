@@ -181,10 +181,7 @@ function AdminForm() {
     setError(null);
     setLoading(true);
     try {
-      await api("/api/auth/admin/login", {
-        method: "POST",
-        body: { email, password },
-      });
+      await api.post("/api/auth/admin/login", { email, password });
       router.push("/admin");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Sign in failed");
@@ -265,10 +262,7 @@ function AgentForm() {
     setInfo(null);
     setLoading(true);
     try {
-      await api("/api/auth/user/request-otp", {
-        method: "POST",
-        body: { phone },
-      });
+      await api.post("/api/auth/user/request-otp", { phone });
       setStep("code");
       setInfo(
         process.env.NEXT_PUBLIC_API_URL?.includes("localhost")
@@ -287,10 +281,7 @@ function AgentForm() {
     setError(null);
     setLoading(true);
     try {
-      await api("/api/auth/user/verify-otp", {
-        method: "POST",
-        body: { phone, code },
-      });
+      await api.post("/api/auth/user/verify-otp", { phone, code });
       router.push("/agent");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Verification failed");

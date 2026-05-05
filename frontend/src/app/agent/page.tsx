@@ -15,7 +15,7 @@ export default function AgentDashboard() {
     let cancelled = false;
     (async () => {
       try {
-        const data = await api<Me>("/api/auth/me");
+        const { data } = await api.get<Me>("/api/auth/me");
         if (cancelled) return;
         if (data.user.role !== "user") {
           router.replace("/login");
@@ -37,7 +37,7 @@ export default function AgentDashboard() {
   }, [router]);
 
   async function logout() {
-    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await api.post("/api/auth/logout").catch(() => {});
     router.replace("/login");
   }
 

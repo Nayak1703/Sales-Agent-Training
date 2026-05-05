@@ -1,14 +1,25 @@
 /**
- * Thin fetch wrapper for the backend API.
+ * Shared axios instance for the backend API.
  *
- * - Always sends `credentials: "include"` so the httpOnly auth_token cookie
- *   set by the backend is forwarded on cross-origin requests.
- * - Throws an `ApiError` on non-2xx responses so callers can `try/catch`
- *   and surface `code` / `message` directly to the UI.
+ * Use this everywhere — never `axios` directly — so we have a single
+ * place to configure base URL, credentials, timeouts, headers, and
+ * cross-cutting interceptors.
+ *
+ * Behaviour:
+ * - `withCredentials: true` forwards the httpOnly auth_token cookie set
+ *   by the backend on cross-origin requests.
+ * - Response interceptor normalises non-2xx and network failures into
+ *   `ApiError`, so call sites only need one catch.
+ *
+ * Usage:
+ *   import { api, ApiError } from "@/lib/api";
+ *   const { data } = await api.get<Me>("/api/auth/me");
+ *   await api.post("/api/auth/admin/login", { email, password });
  */
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+import axios, { AxiosError, type AxiosInstance } from "axios";
+
+const baseURL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 export class ApiError extends Error {
   constructor(
@@ -22,52 +33,43 @@ export class ApiError extends Error {
   }
 }
 
-type RequestInitX = Omit<RequestInit, "body"> & { body?: unknown };
+type BackendErrorBody = {
+  code?: string;
+  message?: string;
+  details?: unknown;
+};
 
-export async function api<T = unknown>(
-  path: string,
-  init: RequestInitX = {},
-): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (init.body !== undefined && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
+export const api: AxiosInstance = axios.create({
+  baseURL,
+  withCredentials: true,
+  headers: { "Content-Type": "application/json" },
+  timeout: 15_000,
+});
 
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, {
-      ...init,
-      credentials: "include",
-      headers,
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    });
-  } catch (err) {
-    throw new ApiError(
-      0,
-      "NETWORK_ERROR",
-      "Could not reach the server. Check your connection.",
-      err,
-    );
-  }
+api.interceptors.response.use(
+  (res) => res,
+  (err: AxiosError<BackendErrorBody>) => {
+    // Server replied with an error status.
+    if (err.response) {
+      const body = err.response.data;
+      throw new ApiError(
+        err.response.status,
+        body?.code ?? "UNKNOWN_ERROR",
+        body?.message ?? `Request failed (${err.response.status})`,
+        body?.details,
+      );
+    }
+    // Request was made but no response (offline, CORS preflight blocked, etc).
+    if (err.request) {
+      throw new ApiError(
+        0,
+        "NETWORK_ERROR",
+        "Could not reach the server. Check your connection.",
+      );
+    }
+    // Setup failure (bad config, etc).
+    throw new ApiError(0, "UNKNOWN_ERROR", err.message ?? "Unknown error");
+  },
+);
 
-  // No content
-  if (res.status === 204) return undefined as T;
-
-  let payload: unknown = null;
-  const contentType = res.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    payload = await res.json().catch(() => null);
-  }
-
-  if (!res.ok) {
-    const p = (payload ?? {}) as Record<string, unknown>;
-    throw new ApiError(
-      res.status,
-      typeof p.code === "string" ? p.code : "UNKNOWN_ERROR",
-      typeof p.message === "string" ? p.message : `Request failed (${res.status})`,
-      p.details,
-    );
-  }
-
-  return payload as T;
-}
+export default api;
