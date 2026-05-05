@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 
 type Tab = "agent" | "admin";
 
@@ -170,6 +171,7 @@ function Spinner() {
 
 function AdminForm() {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -182,6 +184,7 @@ function AdminForm() {
     setLoading(true);
     try {
       await api.post("/api/auth/admin/login", { email, password });
+      await refresh();
       router.push("/admin");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Sign in failed");
@@ -249,6 +252,7 @@ type OtpStep = "phone" | "code";
 
 function AgentForm() {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [step, setStep] = useState<OtpStep>("phone");
   const [phone, setPhone] = useState("+91");
   const [code, setCode] = useState("");
@@ -282,6 +286,7 @@ function AgentForm() {
     setLoading(true);
     try {
       await api.post("/api/auth/user/verify-otp", { phone, code });
+      await refresh();
       router.push("/agent");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Verification failed");

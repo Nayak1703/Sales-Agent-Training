@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { LayoutDashboard, Users, BookOpen, LogOut } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
-
-type Me = { user: { sub: string; role: "admin" | "user" } };
+import { useAuth } from "@/lib/auth-context";
 
 type NavItem = {
   href: string;
@@ -23,47 +21,28 @@ const NAV: NavItem[] = [
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [me, setMe] = useState<Me["user"] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { user, loading, logout } = useAuth();
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await api.get<Me>("/api/auth/me");
-        if (cancelled) return;
-        if (data.user.role !== "admin") {
-          router.replace("/login?role=admin");
-          return;
-        }
-        setMe(data.user);
-      } catch (err) {
-        if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) {
-          router.replace("/login?role=admin");
-          return;
-        }
-        setError(err instanceof ApiError ? err.message : "Failed to load");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
+    if (loading) return;
+    if (!user || user.role !== "admin") {
+      router.replace("/login?role=admin");
+    }
+  }, [user, loading, router]);
 
-  async function logout() {
-    await api.post("/api/auth/logout").catch(() => {});
+  async function onLogout() {
+    await logout();
     router.replace("/login?role=admin");
   }
 
-  if (error)
-    return <SimpleMessage title="Something went wrong" body={error} />;
-  if (!me)
+  if (loading)
     return <SimpleMessage title="Loading…" body="Verifying your session." />;
+  if (!user || user.role !== "admin")
+    return <SimpleMessage title="Redirecting…" body="Taking you to sign in." />;
 
   return (
     <div className="mx-auto flex w-full max-w-7xl gap-6 px-5 py-8 sm:px-8 sm:py-10">
-      <Sidebar onLogout={logout} />
+      <Sidebar onLogout={onLogout} />
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
