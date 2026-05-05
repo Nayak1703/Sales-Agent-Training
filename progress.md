@@ -42,10 +42,14 @@
 - ✅ **Gate:** backend boots and `/health` returns 200; frontend boots in <1s and renders home page (verified via host npm; docker-compose run deferred — infra services tested when we wire Prisma in Hour 2-4)
 
 ### Hour 1–2 · Theme + layout
-- ⬜ Motorola palette in `tailwind.config.ts`
-- ⬜ Inter font via `next/font`
-- ⬜ Base layout (top nav, placeholder logo, admin sidebar, user mobile bottom-nav)
-- ⬜ Language switcher (English / Hinglish)
+- ✅ Motorola palette in Tailwind v4 `@theme` (in `globals.css`, not `tailwind.config.ts` — Tailwind v4 change)
+- ✅ Inter font via `next/font/google`
+- ✅ Placeholder logo SVG (`/public/logo-placeholder.svg`)
+- ✅ Reusable components: `Logo`, `TopNav`, `LanguageSwitcher`, `Footer`
+- ✅ Root layout wraps every page in TopNav + Footer
+- ✅ Home page rebuilt with brand-aligned hero + Sign in CTAs
+- ⏭️ Admin sidebar + user mobile bottom-nav → deferred to Hour 4–6 (route-group layouts)
+- ✅ Language switcher (English / Hinglish, persists to cookie; will wire `next-intl` Day 3)
 
 ### Hour 2–4 · Auth (admin email/password + user phone OTP)
 - ⬜ Prisma init + schema paste + initial migration
