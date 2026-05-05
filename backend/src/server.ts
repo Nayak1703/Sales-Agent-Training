@@ -4,6 +4,11 @@ import { logger } from "./utils/logger";
 import { disconnectPrisma } from "./config/prisma";
 import { disconnectRedis } from "./config/redis";
 import { ensureCollection } from "./config/qdrant";
+import {
+  startIngestionWorker,
+  stopIngestionWorker,
+} from "./modules/ingestion/ingestion.queue";
+import { processSource } from "./modules/ingestion/ingestion.service";
 
 const app = createApp();
 
@@ -16,6 +21,11 @@ async function bootTasks() {
   } catch (err) {
     logger.error({ err }, "ensureCollection failed on boot");
   }
+
+  // Start the BullMQ worker that processes Source ingestion jobs.
+  startIngestionWorker(async (job) => {
+    await processSource(job.data.sourceId);
+  });
 }
 
 const server = app.listen(env.PORT, () => {
@@ -29,6 +39,8 @@ const server = app.listen(env.PORT, () => {
 const shutdown = async (signal: string) => {
   logger.info({ signal }, "shutting down");
   server.close(async () => {
+    // Drain BullMQ before disconnecting Redis so in-flight jobs finish.
+    await stopIngestionWorker();
     await Promise.allSettled([disconnectPrisma(), disconnectRedis()]);
     process.exit(0);
   });
