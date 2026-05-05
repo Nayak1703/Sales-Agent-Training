@@ -1,0 +1,170 @@
+// Motorola Sales Agent Training & Assistance — database schema
+// Source of truth: see mvp-plan.md §3.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Identity ----------
+
+model Admin {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+}
+
+enum UserStatus {
+  ACTIVE
+  CLOSED
+}
+
+model User {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  name          String
+  phone         String     @unique
+  city          String
+  state         String
+  pincode       String
+  storeId       String
+  storePincode  String
+  language      String     @default("en") // "en" | "hinglish" — Devanagari Hindi is Phase 2
+  status        UserStatus @default(ACTIVE)
+  whatsappOptIn Boolean    @default(false)
+  createdAt     DateTime   @default(now())
+  progress      Progress[]
+
+  @@index([phone])
+}
+
+model OtpCode {
+  id        String   @id @default(uuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone, used])
+}
+
+// ---------- Training content ----------
+
+model TrainingModule {
+  id          String    @id @default(uuid())
+  title       String
+  productName String
+  modelName   String
+  category    String
+  description String
+  isPublished Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  sections    Section[]
+  sources     Source[]
+
+  @@index([productName])
+  @@index([modelName])
+  @@index([isPublished])
+}
+
+model Section {
+  id            String         @id @default(uuid())
+  moduleId      String
+  module        TrainingModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  order         Int
+  title         String
+  body          String         @db.Text
+  videoUrl      String?
+  imageUrl      String?
+  externalLinks Json?
+  questions     Question[]
+
+  @@index([moduleId, order])
+}
+
+model Question {
+  id        String  @id @default(uuid())
+  sectionId String
+  section   Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  text      String  @db.Text
+  type      String // "mcq" | "open"
+  options   Json?
+  answer    String  @db.Text
+
+  @@index([sectionId])
+}
+
+model Source {
+  id        String         @id @default(uuid())
+  moduleId  String
+  module    TrainingModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  kind      String // "pdf" | "docx" | "pptx" | "txt" | "image" | "link" | "text"
+  url       String?
+  rawText   String?        @db.Text
+  status    String         @default("pending") // pending | processing | processed | failed
+  qdrantIds Json?
+  createdAt DateTime       @default(now())
+
+  @@index([moduleId, status])
+}
+
+// ---------- User progress ----------
+
+model Progress {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  moduleId    String
+  sectionId   String
+  status      String // "in_progress" | "passed" | "failed"
+  score       Int?
+  attempts    Int      @default(0)
+  lastAttempt DateTime @default(now())
+
+  @@unique([userId, sectionId])
+  @@index([userId, moduleId])
+}
+
+// ---------- Chat & observability ----------
+
+model ChatMessage {
+  id           String   @id @default(uuid())
+  userId       String?
+  channel      String // "web" | "whatsapp"
+  role         String // "user" | "assistant"
+  text         String   @db.Text
+  intent       String? // product_info | objection_handling | smalltalk | unknown
+  language     String? // en | hinglish
+  retrievalMax Float?
+  refused      Boolean  @default(false)
+  latencyMs    Int?
+  tokensIn     Int?
+  tokensOut    Int?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// idempotency log for WhatsApp webhook (also mirrored in Redis with TTL)
+model WebhookEvent {
+  id         String   @id // provider message id, e.g. wamid.xxx
+  provider   String // "whatsapp"
+  receivedAt DateTime @default(now())
+}
+
+// canonical Q&A regression set — run before every deploy
+model RagEval {
+  id           String  @id @default(uuid())
+  question     String  @db.Text
+  expectedHits Json
+  intent       String
+  language     String
+  notes        String? @db.Text
+}

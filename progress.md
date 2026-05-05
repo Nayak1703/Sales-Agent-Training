@@ -52,15 +52,18 @@
 - ✅ Language switcher (English / Hinglish, persists to cookie; will wire `next-intl` Day 3)
 
 ### Hour 2–4 · Auth (admin email/password + user phone OTP)
-- ⬜ Prisma init + schema paste + initial migration
-- ⬜ Seed admin (`prisma/seed.ts` + `npm run seed`)
+- ✅ Prisma schema (11 models: Admin, User, OtpCode, TrainingModule, Section, Question, Source, Progress, ChatMessage, WebhookEvent, RagEval) + UserStatus enum + indexes
+- ✅ Initial migration applied (`20260505094700_init`); Prisma client generated
+- ✅ Singleton Prisma client (`src/config/prisma.ts`) with hot-reload-safe globalThis pattern
+- ✅ Seed script (`prisma/seed.ts`) creates default admin (`admin@motorola.test` / `ChangeMe!123`)
+- ✅ Postgres host port remapped to 55432 (native Postgres on 5432 was hijacking connections)
 - ⬜ `POST /api/auth/admin/login` (bcrypt + JWT)
-- ⬜ `POST /api/auth/user/request-otp` (Twilio Verify, console-fallback in dev)
+- ⬜ `POST /api/auth/user/request-otp` (console-fallback in dev; Twilio later)
 - ⬜ `POST /api/auth/user/verify-otp`
 - ⬜ `requireAuth(role?)` middleware
 - ⬜ Frontend `/login` page (Admin / Sales Agent tabs)
 - ⬜ httpOnly cookie via Next route handler (sameSite=lax dev, none+secure prod)
-- ⬜ CORS allowlist on backend (`FRONTEND_ORIGIN`)
+- ✅ CORS allowlist on backend (`FRONTEND_ORIGIN`) — wired in app.ts skeleton
 - ⬜ Smoke test both flows
 
 ### Hour 4–6 · Admin user management

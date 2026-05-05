@@ -8,7 +8,9 @@ services:
       POSTGRES_PASSWORD: moto
       POSTGRES_DB: moto
     ports:
-      - "5432:5432"
+      # Host port 55432 (native Postgres on this machine already owns 5432).
+      # Inside the docker network the service is still reachable as postgres:5432.
+      - "55432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
