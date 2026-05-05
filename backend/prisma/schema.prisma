@@ -44,16 +44,9 @@ model User {
   @@index([phone])
 }
 
-model OtpCode {
-  id        String   @id @default(uuid())
-  phone     String
-  codeHash  String
-  expiresAt DateTime
-  used      Boolean  @default(false)
-  createdAt DateTime @default(now())
-
-  @@index([phone, used])
-}
+// OTPs intentionally NOT modelled here. They are stored in Redis with a
+// 10-minute TTL (see src/utils/otp.ts) — Postgres rows for ephemeral codes
+// would only grow forever with dead data.
 
 // ---------- Training content ----------
 
