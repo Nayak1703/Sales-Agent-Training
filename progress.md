@@ -26,15 +26,18 @@
 ## 📅 Day 1 — Foundations + Admin + Ingestion start
 
 ### Hour 0–1 · Project bootstrap
-- ⬜ Root `docker-compose.yml` with postgres, qdrant, redis, backend, frontend (pinned versions)
-- ⬜ `backend/`: `package.json`, install runtime + dev deps
-- ⬜ `backend/`: `tsconfig.json` (strict, esModuleInterop)
-- ⬜ `backend/`: `src/server.ts` + `src/app.ts` skeleton (helmet, cors, json, pino-http, error handler, Sentry init stub)
+- ✅ Root `docker-compose.yml` with postgres, qdrant, redis, backend, frontend (pinned versions)
+- ✅ `backend/`: `package.json`, install runtime + dev deps (590 packages, no errors)
+- ✅ `backend/`: `tsconfig.json` (strict, esModuleInterop, ES2022)
+- ✅ `backend/`: `src/server.ts` + `src/app.ts` skeleton (helmet, cors, cookie-parser, pino-http with PII masking, error handler, ZodError translator, graceful shutdown). Boot verified: `/health` returns 200.
+- ✅ `backend/`: Zod-validated env loader, AppError class, structured logger
+- ✅ `backend/`: Dockerfile + `.dockerignore`
+- ✅ `backend/`: `.env.example` with all keys
 - ⬜ `frontend/`: `create-next-app` (TS, Tailwind, App Router, src dir, ESLint)
 - ⬜ `frontend/`: shadcn init + add core components
-- ⬜ `.env.example` files in both packages
-- ⬜ `.gitignore` (root) + initial git commit
-- ✅ **Gate:** `docker compose ps` shows all 5 services healthy
+- ⬜ `frontend/`: `.env.local.example`
+- ✅ `.gitignore` (root) + initial git commit pushed to `origin/main`
+- ⬜ **Gate:** `docker compose ps` shows all 5 services healthy *(deferred until frontend Dockerfile exists in Step 3)*
 
 ### Hour 1–2 · Theme + layout
 - ⬜ Motorola palette in `tailwind.config.ts`

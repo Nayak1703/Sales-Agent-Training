@@ -54,6 +54,12 @@ services:
     restart: unless-stopped
     env_file:
       - ./backend/.env
+    # Override the localhost-defaults from .env so the container talks
+    # to other compose services by their service name, not localhost.
+    environment:
+      DATABASE_URL: postgresql://moto:moto@postgres:5432/moto
+      REDIS_URL: redis://redis:6379
+      QDRANT_URL: http://qdrant:6333
     ports:
       - "4000:4000"
     volumes:
