@@ -1,6 +1,8 @@
 import { createApp } from "./app";
 import { env } from "./config/env";
 import { logger } from "./utils/logger";
+import { disconnectPrisma } from "./config/prisma";
+import { disconnectRedis } from "./config/redis";
 
 const app = createApp();
 
@@ -11,9 +13,13 @@ const server = app.listen(env.PORT, () => {
   );
 });
 
-const shutdown = (signal: string) => {
+const shutdown = async (signal: string) => {
   logger.info({ signal }, "shutting down");
-  server.close(() => process.exit(0));
+  // Stop accepting new connections, drain existing ones.
+  server.close(async () => {
+    await Promise.allSettled([disconnectPrisma(), disconnectRedis()]);
+    process.exit(0);
+  });
   // Hard exit if graceful shutdown stalls.
   setTimeout(() => {
     logger.warn("shutdown timeout — forcing exit");
@@ -21,8 +27,8 @@ const shutdown = (signal: string) => {
   }, 10_000).unref();
 };
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
 
 process.on("unhandledRejection", (reason) => {
   logger.error({ reason }, "unhandled rejection");

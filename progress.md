@@ -57,14 +57,20 @@
 - ✅ Singleton Prisma client (`src/config/prisma.ts`) with hot-reload-safe globalThis pattern
 - ✅ Seed script (`prisma/seed.ts`) creates default admin (`admin@motorola.test` / `ChangeMe!123`)
 - ✅ Postgres host port remapped to 55432 (native Postgres on 5432 was hijacking connections)
-- ⬜ `POST /api/auth/admin/login` (bcrypt + JWT)
-- ⬜ `POST /api/auth/user/request-otp` (console-fallback in dev; Twilio later)
-- ⬜ `POST /api/auth/user/verify-otp`
-- ⬜ `requireAuth(role?)` middleware
-- ⬜ Frontend `/login` page (Admin / Sales Agent tabs)
-- ⬜ httpOnly cookie via Next route handler (sameSite=lax dev, none+secure prod)
-- ✅ CORS allowlist on backend (`FRONTEND_ORIGIN`) — wired in app.ts skeleton
-- ⬜ Smoke test both flows
+- ✅ `POST /api/auth/admin/login` (bcrypt + JWT 24h, sets httpOnly cookie)
+- ✅ `POST /api/auth/user/request-otp` (console-fallback in dev; rate-limited 1/min + 5/hour per phone via Redis)
+- ✅ `POST /api/auth/user/verify-otp` (returns 404 if phone not registered, 403 if account closed)
+- ✅ `POST /api/auth/logout` (clears cookie)
+- ✅ `GET /api/auth/me` (returns current session)
+- ✅ `requireAuth(role?)` middleware (cookie-or-Bearer, role-aware)
+- ✅ Singleton Redis client (`src/config/redis.ts`) + graceful disconnect on SIGTERM
+- ✅ `/health/ready` endpoint pings postgres + redis (returns 503 if either is down)
+- ✅ JWT util (`signJwt` / `verifyJwt`) with role validation
+- ✅ OTP util: 6-digit codes, bcrypt-hashed at rest, 10-min TTL, prior unused codes invalidated on new request
+- ⬜ Frontend `/login` page (Admin / Sales Agent tabs) — Step 5c
+- ⬜ httpOnly cookie via Next route handler — Step 5c
+- ✅ CORS allowlist on backend (`FRONTEND_ORIGIN`) — wired in app.ts
+- ✅ **Smoke tested**: 10 curl flows — wrong creds → 401; right creds → 200 + cookie; /me with cookie → 200; /me without → 401; OTP request → 200 + 429 on retry; bad phone → 400 with Zod field errors; wrong OTP → 401
 
 ### Hour 4–6 · Admin user management
 - ⬜ `GET /api/admin/users` (paginated)

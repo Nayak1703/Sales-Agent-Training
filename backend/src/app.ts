@@ -6,6 +6,9 @@ import pinoHttp from "pino-http";
 import { env } from "./config/env";
 import { logger } from "./utils/logger";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
+import { prisma } from "./config/prisma";
+import { redis } from "./config/redis";
+import { authRoutes } from "./modules/auth/auth.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -38,19 +41,35 @@ export function createApp(): Express {
     }),
   );
 
+  // Liveness — process is up.
   app.get("/health", (_req, res) => {
-    res.json({
-      ok: true,
-      env: env.NODE_ENV,
-      service: "motorola-backend",
-      // Deeper checks (postgres, qdrant, redis) wired in once those clients exist.
-    });
+    res.json({ ok: true, env: env.NODE_ENV, service: "motorola-backend" });
   });
 
-  // Feature routes mount here in subsequent steps:
-  // app.use("/api/auth", authRoutes);
-  // app.use("/api/admin", adminRoutes);
-  // ...
+  // Readiness — dependencies are reachable. Used by load balancers / monitors.
+  app.get("/health/ready", async (_req, res) => {
+    const checks: Record<string, "ok" | string> = {};
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      checks.postgres = "ok";
+    } catch (err) {
+      checks.postgres = (err as Error).message;
+    }
+    try {
+      const pong = await redis.ping();
+      checks.redis = pong === "PONG" ? "ok" : pong;
+    } catch (err) {
+      checks.redis = (err as Error).message;
+    }
+    const ready = Object.values(checks).every((v) => v === "ok");
+    res.status(ready ? 200 : 503).json({ ok: ready, checks });
+  });
+
+  // Feature routes
+  app.use("/api/auth", authRoutes);
+  // app.use("/api/admin", adminRoutes);   // Step 6
+  // app.use("/api/user", userRoutes);     // Day 2
+  // app.use("/api/chat", chatRoutes);     // Day 2
 
   app.use(notFoundHandler);
   app.use(errorHandler);
