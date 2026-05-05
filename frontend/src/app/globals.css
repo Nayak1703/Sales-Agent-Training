@@ -1,21 +1,32 @@
 @import "tailwindcss";
 
 @theme {
-  /* Motorola brand palette — placeholder values, swap when brand guide arrives. */
-  --color-moto-blue: #0b5ed7;
+  /* Brand */
   --color-moto-batwing: #e1140a;
-  --color-moto-black: #0a0a0a;
-  --color-moto-gray-50: #f4f4f5;
-  --color-moto-gray-100: #e4e4e7;
-  --color-moto-gray-500: #71717a;
-  --color-moto-gray-900: #18181b;
+  --color-moto-blue: #5c92fa;
+
+  /* Surface ramp (dark theme — locked) */
+  --color-ink-950: #07070a;
+  --color-ink-900: #0c0c10;
+  --color-ink-800: #15151b;
+  --color-ink-700: #1d1d25;
+  --color-ink-600: #262630;
+  --color-ink-500: #3a3a46;
+
+  /* Text ramp */
+  --color-mute-50: #fafafa;
+  --color-mute-200: #d4d4d8;
+  --color-mute-400: #a1a1aa;
+  --color-mute-500: #71717a;
+  --color-mute-600: #52525b;
 
   --font-sans: var(--font-inter);
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: var(--color-moto-black);
+  color-scheme: dark;
+  --background: var(--color-ink-950);
+  --foreground: var(--color-mute-50);
 }
 
 @theme inline {
@@ -23,16 +34,78 @@
   --color-foreground: var(--foreground);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: var(--color-moto-black);
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+body {
   font-family: var(--font-inter), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Subtle dot grid backdrop, anchored to the page top. */
+.bg-dotgrid {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    rgba(255, 255, 255, 0.05) 1px,
+    transparent 0
+  );
+  background-size: 28px 28px;
+}
+
+/* Soft red glow used behind hero artwork — pure CSS, no images. */
+.bg-batwing-glow {
+  background: radial-gradient(
+      60% 50% at 50% 35%,
+      rgba(225, 20, 10, 0.22) 0%,
+      rgba(225, 20, 10, 0.08) 35%,
+      transparent 70%
+    ),
+    radial-gradient(
+      40% 60% at 50% 60%,
+      rgba(92, 146, 250, 0.12) 0%,
+      transparent 60%
+    );
+}
+
+/* Hero headline gradient (white -> warm grey for premium feel). */
+.text-display-gradient {
+  background: linear-gradient(180deg, #ffffff 0%, #c8c8d0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Card surface — used for feature tiles. */
+.card-surface {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.01) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition:
+    border-color 200ms ease,
+    background 200ms ease,
+    transform 200ms ease;
+}
+
+.card-surface:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+}
+
+/* Focus ring tuned for dark theme. */
+*:focus-visible {
+  outline: 2px solid var(--color-moto-blue);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
