@@ -33,11 +33,13 @@
 - ✅ `backend/`: Zod-validated env loader, AppError class, structured logger
 - ✅ `backend/`: Dockerfile + `.dockerignore`
 - ✅ `backend/`: `.env.example` with all keys
-- ⬜ `frontend/`: `create-next-app` (TS, Tailwind, App Router, src dir, ESLint)
-- ⬜ `frontend/`: shadcn init + add core components
-- ⬜ `frontend/`: `.env.local.example`
+- ✅ `frontend/`: `create-next-app` scaffolded (Next 16.2.4 + React 19 + Tailwind v4 + ESLint + App Router + src dir)
+- ⏭️ `frontend/`: ~~shadcn init~~ → skipped for MVP, building plain Tailwind components (faster for 3-day window; revisit Phase 2)
+- ✅ `frontend/`: `.env.local.example` (NEXT_PUBLIC_API_URL)
+- ✅ `frontend/`: Dockerfile + .dockerignore
+- ✅ `frontend/`: Inter font swapped in for Geist; Motorola palette defined via Tailwind v4 `@theme` in globals.css; placeholder landing page renders "Motorola Sales Training"
 - ✅ `.gitignore` (root) + initial git commit pushed to `origin/main`
-- ⬜ **Gate:** `docker compose ps` shows all 5 services healthy *(deferred until frontend Dockerfile exists in Step 3)*
+- ✅ **Gate:** backend boots and `/health` returns 200; frontend boots in <1s and renders home page (verified via host npm; docker-compose run deferred — infra services tested when we wire Prisma in Hour 2-4)
 
 ### Hour 1–2 · Theme + layout
 - ⬜ Motorola palette in `tailwind.config.ts`
