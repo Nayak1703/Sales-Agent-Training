@@ -83,7 +83,11 @@
 - ✅ `PATCH /api/admin/users/:id/reopen` (status=ACTIVE — useful for testing)
 - ✅ All routes guarded by `requireAuth("admin")`
 - ✅ Smoke tested 10 flows: list/auth/validation/create/conflict/close/filter/reopen/search/OTP for created user
-- ⬜ Frontend `/admin/users` (data table, Add User dialog, Close action) — Step 6b
+- ✅ Frontend `/admin/users` — data table with debounced search (300ms), All/Active/Closed status toggle, page navigation, empty state with "Add the first one →" CTA
+- ✅ Add User dialog — modal with backdrop blur, Escape-to-close, focus on first field on open, all 9 fields (name, email, phone, city, state, pincode, storeId, storePincode, language), per-field error from Zod backend response, top-level conflict error
+- ✅ Close / Reopen action per row with optimistic UI update + spinner
+- ✅ Shared `AdminShell` (sidebar with Dashboard / Users / Modules-soon, sign-out button, auth guard)
+- ✅ Refactored `/admin` dashboard to use the shell with stat-style cards
 - ⏭️ ~~OTP-verify-on-create~~ → simplified for MVP: admin trusts the phone, agent verifies via OTP at first sign-in
 
 ### Hour 6–9 · Training module CRUD

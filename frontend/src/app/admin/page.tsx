@@ -1,85 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { api, ApiError } from "@/lib/api";
-
-type Me = { user: { sub: string; role: "admin" | "user" } };
+import Link from "next/link";
+import { Users, BookOpen, ArrowRight } from "lucide-react";
+import { AdminShell } from "@/components/admin-shell";
 
 export default function AdminDashboard() {
-  const router = useRouter();
-  const [me, setMe] = useState<Me["user"] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await api.get<Me>("/api/auth/me");
-        if (cancelled) return;
-        if (data.user.role !== "admin") {
-          router.replace("/login?role=admin");
-          return;
-        }
-        setMe(data.user);
-      } catch (err) {
-        if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) {
-          router.replace("/login?role=admin");
-          return;
-        }
-        setError(err instanceof ApiError ? err.message : "Failed to load");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
-
-  async function logout() {
-    await api.post("/api/auth/logout").catch(() => {});
-    router.replace("/login?role=admin");
-  }
-
-  if (error) {
-    return (
-      <PlaceholderShell title="Something went wrong" body={error} />
-    );
-  }
-
-  if (!me) {
-    return <PlaceholderShell title="Loading…" body="Verifying your session." />;
-  }
-
   return (
-    <section className="mx-auto w-full max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
-      <div className="card-surface rounded-2xl p-8">
+    <AdminShell>
+      <header className="mb-10">
         <p className="text-xs font-medium uppercase tracking-wide text-moto-batwing">
           Admin
         </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-mute-50">
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-mute-50 sm:text-4xl">
           Welcome back
         </h1>
-        <p className="mt-2 text-sm text-mute-400">
-          Signed in as <code className="rounded bg-white/5 px-1.5 py-0.5">{me.sub}</code>.
-          The admin console (users, modules, ingestion) lands in the next steps.
+        <p className="mt-2 text-sm text-mute-400 sm:text-base">
+          Manage sales agents, training modules, and the knowledge base from here.
         </p>
-        <button
-          onClick={logout}
-          className="mt-8 inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 text-sm font-medium text-mute-50 transition-colors hover:border-white/25 hover:bg-white/10"
-        >
-          Sign out
-        </button>
+      </header>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <DashCard
+          href="/admin/users"
+          title="Sales Agents"
+          description="Add, view and manage agents on the floor."
+          accent="blue"
+          Icon={Users}
+        />
+        <DashCard
+          href="/admin/modules"
+          title="Training Modules"
+          description="Build modules from PDFs, videos and links — coming next."
+          accent="red"
+          Icon={BookOpen}
+          disabled
+        />
       </div>
-    </section>
+    </AdminShell>
   );
 }
 
-function PlaceholderShell({ title, body }: { title: string; body: string }) {
+type DashCardProps = {
+  href: string;
+  title: string;
+  description: string;
+  accent: "blue" | "red";
+  Icon: typeof Users;
+  disabled?: boolean;
+};
+
+function DashCard({ href, title, description, accent, Icon, disabled }: DashCardProps) {
+  const accentClass =
+    accent === "blue"
+      ? "bg-moto-blue/10 text-moto-blue"
+      : "bg-moto-batwing/10 text-moto-batwing";
+
+  const inner = (
+    <div className="card-surface flex h-full flex-col rounded-2xl p-6 transition-transform duration-200 group-hover:-translate-y-0.5">
+      <div className={`inline-flex size-10 items-center justify-center rounded-xl border border-white/10 ${accentClass}`}>
+        <Icon size={20} />
+      </div>
+      <h2 className="mt-5 text-base font-semibold text-mute-50">{title}</h2>
+      <p className="mt-1.5 text-sm text-mute-400">{description}</p>
+      <div className="mt-6 flex items-center text-xs font-medium text-mute-400 transition-colors group-hover:text-mute-50">
+        {disabled ? (
+          <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] uppercase tracking-wider text-mute-500">
+            Coming soon
+          </span>
+        ) : (
+          <>
+            Open <ArrowRight size={14} className="ml-1" />
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  if (disabled) {
+    return <div className="group cursor-not-allowed opacity-60">{inner}</div>;
+  }
   return (
-    <section className="mx-auto w-full max-w-md px-5 py-24 text-center">
-      <h1 className="text-xl font-semibold text-mute-50">{title}</h1>
-      <p className="mt-2 text-sm text-mute-400">{body}</p>
-    </section>
+    <Link href={href} className="group block">
+      {inner}
+    </Link>
   );
 }
