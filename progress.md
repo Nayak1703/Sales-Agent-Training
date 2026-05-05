@@ -91,13 +91,22 @@
 - ⏭️ ~~OTP-verify-on-create~~ → simplified for MVP: admin trusts the phone, agent verifies via OTP at first sign-in
 
 ### Hour 6–9 · Training module CRUD
-- ⬜ `POST /api/admin/modules` (title, productName, modelName, category, description)
-- ⬜ `POST /api/admin/modules/:id/sections` (body markdown, video/image/external links)
-- ⬜ `POST /api/admin/modules/:id/sources` (multipart upload → enqueue ingestion)
-- ⬜ `POST /api/admin/sections/:id/questions`
-- ⬜ `POST /api/admin/modules/:id/publish`
-- ⬜ Frontend `/admin/modules` (list + Create + editor with Sources/Sections/Quiz/Publish tabs)
-- ⬜ Manually create the Edge 70 Pro Nightography module via UI (admin uploads the PDF — not seeded by script)
+- ✅ `GET /api/admin/modules` — paginated list with section/source counts, search, status filter
+- ✅ `POST /api/admin/modules` (title, productName, modelName, category, description)
+- ✅ `GET /api/admin/modules/:id` — module detail with sections (ordered) + nested questions + sources
+- ✅ `PATCH /api/admin/modules/:id` — update fields (partial)
+- ✅ `DELETE /api/admin/modules/:id` — cascades to sections / questions / sources
+- ✅ `POST /api/admin/modules/:id/publish` — `{isPublished: bool}` toggle
+- ✅ `POST /api/admin/modules/:id/sections` (auto-orders if not given; videoUrl/imageUrl/externalLinks)
+- ✅ `PATCH /api/admin/sections/:id` — partial update
+- ✅ `DELETE /api/admin/sections/:id`
+- ✅ `POST /api/admin/sections/:id/questions` — discriminated MCQ vs open with `superRefine` (answer must be in options for MCQ)
+- ✅ `DELETE /api/admin/questions/:id`
+- ✅ All routes guarded by `requireAuth("admin")`
+- ✅ Smoke tested 10 flows incl. validation rejection on bad MCQ answer
+- ⬜ `POST /api/admin/modules/:id/sources` (multipart upload → enqueue ingestion) — Step 7d
+- ⬜ Frontend `/admin/modules` (list + Create + editor) — Step 7b/c
+- ⬜ Manually create the Edge 70 Pro Nightography module via UI
 
 ### Hour 9–12 · Ingestion pipeline (BullMQ)
 - ⬜ `extractor.ts` (pdf, docx, pptx, txt, image OCR, link, text)

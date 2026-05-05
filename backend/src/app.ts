@@ -10,6 +10,7 @@ import { prisma } from "./config/prisma";
 import { redis } from "./config/redis";
 import { authRoutes } from "./modules/auth/auth.routes";
 import { usersRoutes } from "./modules/users/users.routes";
+import { trainingRoutes } from "./modules/training/training.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -66,12 +67,13 @@ export function createApp(): Express {
     res.status(ready ? 200 : 503).json({ ok: ready, checks });
   });
 
-  // Feature routes
+  // Feature routes — order matters: more specific paths must mount before
+  // more general ones so they take precedence.
   app.use("/api/auth", authRoutes);
   app.use("/api/admin/users", usersRoutes);
-  // app.use("/api/admin/modules", modulesRoutes);   // Step 7
-  // app.use("/api/user", userRoutes);               // Day 2
-  // app.use("/api/chat", chatRoutes);               // Day 2
+  app.use("/api/admin", trainingRoutes); // /modules, /sections, /questions
+  // app.use("/api/user", userRoutes);   // Day 2
+  // app.use("/api/chat", chatRoutes);   // Day 2
 
   app.use(notFoundHandler);
   app.use(errorHandler);
