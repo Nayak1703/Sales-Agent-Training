@@ -67,8 +67,11 @@
 - ✅ `/health/ready` endpoint pings postgres + redis (returns 503 if either is down)
 - ✅ JWT util (`signJwt` / `verifyJwt`) with role validation
 - ✅ OTP util: 6-digit codes, bcrypt-hashed at rest, 10-min TTL, prior unused codes invalidated on new request
-- ⬜ Frontend `/login` page (Admin / Sales Agent tabs) — Step 5c
-- ⬜ httpOnly cookie via Next route handler — Step 5c
+- ✅ Frontend `/login` page — Sales Agent tab (phone → OTP → verify) + Admin tab (email/password); pill TabStrip; spinner button states; inline error/info banners; "Change number" / "Resend code" affordances
+- ✅ `lib/api.ts` — fetch wrapper with `credentials: "include"`, `ApiError` class with `status` / `code` / `message` / `details`
+- ✅ Placeholder `/admin` and `/agent` dashboards with client-side auth guard (calls `/api/auth/me`, redirects 401 → `/login`, role mismatch → `/login`)
+- ✅ Logout button on both dashboards (POST `/api/auth/logout` then redirect)
+- ✅ httpOnly cookie set by backend works cross-origin (verified locally)
 - ✅ CORS allowlist on backend (`FRONTEND_ORIGIN`) — wired in app.ts
 - ✅ **Smoke tested**: 10 curl flows — wrong creds → 401; right creds → 200 + cookie; /me with cookie → 200; /me without → 401; OTP request → 200 + 429 on retry; bad phone → 400 with Zod field errors; wrong OTP → 401
 
