@@ -9,6 +9,7 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { prisma } from "./config/prisma";
 import { redis } from "./config/redis";
 import { authRoutes } from "./modules/auth/auth.routes";
+import { usersRoutes } from "./modules/users/users.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -67,9 +68,10 @@ export function createApp(): Express {
 
   // Feature routes
   app.use("/api/auth", authRoutes);
-  // app.use("/api/admin", adminRoutes);   // Step 6
-  // app.use("/api/user", userRoutes);     // Day 2
-  // app.use("/api/chat", chatRoutes);     // Day 2
+  app.use("/api/admin/users", usersRoutes);
+  // app.use("/api/admin/modules", modulesRoutes);   // Step 7
+  // app.use("/api/user", userRoutes);               // Day 2
+  // app.use("/api/chat", chatRoutes);               // Day 2
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -76,11 +76,15 @@
 - ✅ **Smoke tested**: 10 curl flows — wrong creds → 401; right creds → 200 + cookie; /me with cookie → 200; /me without → 401; OTP request → 200 + 429 on retry; bad phone → 400 with Zod field errors; wrong OTP → 401
 
 ### Hour 4–6 · Admin user management
-- ⬜ `GET /api/admin/users` (paginated)
-- ⬜ `POST /api/admin/users` (phone uniqueness, OTP-verify-on-create)
-- ⬜ `PATCH /api/admin/users/:id/close`
-- ⬜ Frontend `/admin/users` (data table, Add User dialog, Close action)
-- ⬜ Closed users → 403 ACCOUNT_CLOSED on login + chat
+- ✅ `GET /api/admin/users` — paginated (page+pageSize), search by name/phone/email/city/storeId, status filter
+- ✅ `POST /api/admin/users` — pre-checks phone + email uniqueness → clean 409 instead of Prisma P2002
+- ✅ `GET /api/admin/users/:id`
+- ✅ `PATCH /api/admin/users/:id/close` (status=CLOSED)
+- ✅ `PATCH /api/admin/users/:id/reopen` (status=ACTIVE — useful for testing)
+- ✅ All routes guarded by `requireAuth("admin")`
+- ✅ Smoke tested 10 flows: list/auth/validation/create/conflict/close/filter/reopen/search/OTP for created user
+- ⬜ Frontend `/admin/users` (data table, Add User dialog, Close action) — Step 6b
+- ⏭️ ~~OTP-verify-on-create~~ → simplified for MVP: admin trusts the phone, agent verifies via OTP at first sign-in
 
 ### Hour 6–9 · Training module CRUD
 - ⬜ `POST /api/admin/modules` (title, productName, modelName, category, description)
