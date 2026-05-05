@@ -1,0 +1,53 @@
+# Node
+node_modules/
+.npm/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Env (real values — keep .env.example committed)
+.env
+.env.local
+.env.*.local
+!.env.example
+!.env.local.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Uploads (local dev — runtime user uploads; not committed)
+backend/uploads/
+
+# Demo / source content — admin uploads these via the UI, not committed.
+*.pdf
+*.docx
+*.pptx
+backend/seeds/
+
+# Coverage
+coverage/
+
+# Prisma
+backend/prisma/migrations/dev.db*
+
+# Docker volumes (managed by docker, not files — but just in case)
+postgres-data/
+qdrant-data/
+redis-data/

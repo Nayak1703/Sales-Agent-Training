@@ -1,0 +1,181 @@
+# Implementation Progress
+
+> **Plan:** [mvp-plan.md](mvp-plan.md)
+> **Timeline:** 3 days solo · started 2026-05-05
+> **Status legend:** ⬜ pending · 🟡 in-progress · ✅ done · ⛔ blocked · ⏭️ skipped (Phase 2)
+
+---
+
+## 🚧 Active Blockers
+
+| Blocker | Needed for | Status |
+|---|---|---|
+| OpenAI API key | embeddings, chat, intent classifier | ⏳ user arranging |
+| Twilio Verify OR MSG91 credentials | user OTP login | ⏳ user arranging |
+| Meta WhatsApp Cloud API test number + token + verify token | WhatsApp bot | ⏳ user arranging |
+| Meta-approved "Ping me" template | Ping button (24–48h approval) | ⏳ submit Day 1 morning |
+| Qdrant Cloud account + URL + key | prod vector store (dev uses local Qdrant) | ⏳ user arranging |
+| AWS account (RDS + EC2 + S3) | prod deploy | ⏳ user arranging |
+| Vercel account | frontend deploy | ⏳ user arranging |
+| Sentry DSN | error tracking | ⏳ user arranging (optional in dev) |
+
+> None of the above blocks Day 1 *local* development. Only OpenAI key blocks the ingestion + chat pipeline (Day 2 morning onwards).
+
+---
+
+## 📅 Day 1 — Foundations + Admin + Ingestion start
+
+### Hour 0–1 · Project bootstrap
+- ⬜ Root `docker-compose.yml` with postgres, qdrant, redis, backend, frontend (pinned versions)
+- ⬜ `backend/`: `package.json`, install runtime + dev deps
+- ⬜ `backend/`: `tsconfig.json` (strict, esModuleInterop)
+- ⬜ `backend/`: `src/server.ts` + `src/app.ts` skeleton (helmet, cors, json, pino-http, error handler, Sentry init stub)
+- ⬜ `frontend/`: `create-next-app` (TS, Tailwind, App Router, src dir, ESLint)
+- ⬜ `frontend/`: shadcn init + add core components
+- ⬜ `.env.example` files in both packages
+- ⬜ `.gitignore` (root) + initial git commit
+- ✅ **Gate:** `docker compose ps` shows all 5 services healthy
+
+### Hour 1–2 · Theme + layout
+- ⬜ Motorola palette in `tailwind.config.ts`
+- ⬜ Inter font via `next/font`
+- ⬜ Base layout (top nav, placeholder logo, admin sidebar, user mobile bottom-nav)
+- ⬜ Language switcher (English / Hinglish)
+
+### Hour 2–4 · Auth (admin email/password + user phone OTP)
+- ⬜ Prisma init + schema paste + initial migration
+- ⬜ Seed admin (`prisma/seed.ts` + `npm run seed`)
+- ⬜ `POST /api/auth/admin/login` (bcrypt + JWT)
+- ⬜ `POST /api/auth/user/request-otp` (Twilio Verify, console-fallback in dev)
+- ⬜ `POST /api/auth/user/verify-otp`
+- ⬜ `requireAuth(role?)` middleware
+- ⬜ Frontend `/login` page (Admin / Sales Agent tabs)
+- ⬜ httpOnly cookie via Next route handler (sameSite=lax dev, none+secure prod)
+- ⬜ CORS allowlist on backend (`FRONTEND_ORIGIN`)
+- ⬜ Smoke test both flows
+
+### Hour 4–6 · Admin user management
+- ⬜ `GET /api/admin/users` (paginated)
+- ⬜ `POST /api/admin/users` (phone uniqueness, OTP-verify-on-create)
+- ⬜ `PATCH /api/admin/users/:id/close`
+- ⬜ Frontend `/admin/users` (data table, Add User dialog, Close action)
+- ⬜ Closed users → 403 ACCOUNT_CLOSED on login + chat
+
+### Hour 6–9 · Training module CRUD
+- ⬜ `POST /api/admin/modules` (title, productName, modelName, category, description)
+- ⬜ `POST /api/admin/modules/:id/sections` (body markdown, video/image/external links)
+- ⬜ `POST /api/admin/modules/:id/sources` (multipart upload → enqueue ingestion)
+- ⬜ `POST /api/admin/sections/:id/questions`
+- ⬜ `POST /api/admin/modules/:id/publish`
+- ⬜ Frontend `/admin/modules` (list + Create + editor with Sources/Sections/Quiz/Publish tabs)
+- ⬜ Manually create the Edge 70 Pro Nightography module via UI (admin uploads the PDF — not seeded by script)
+
+### Hour 9–12 · Ingestion pipeline (BullMQ)
+- ⬜ `extractor.ts` (pdf, docx, pptx, txt, image OCR, link, text)
+- ⬜ `chunker.ts` (~800 tokens, 100 overlap, section-aware)
+- ⬜ `embedder.ts` (OpenAI batch 96 + Redis cache + retry)
+- ⬜ `vectorStore.ts` (Qdrant collection + payload schema)
+- ⬜ `ingest.service.ts` (orchestrator)
+- ⬜ `ingest.worker.ts` (BullMQ worker, attempts:3, exp backoff)
+- ⬜ Admin UI source-status polling (every 3s)
+- ⬜ **Gate:** Edge 70 Pro PDF → ~30–50 chunks visible in Qdrant dashboard
+
+### Hour 12–14 · Wrap Day 1
+- ⬜ README quick-start
+- ⬜ Pre-create AWS RDS Postgres instance (provision in background)
+- ⬜ Verify WhatsApp template submission status
+- ⬜ Push to GitHub `main`
+- ⬜ End-of-Day-1 demo gate (6 checks from plan §4 wrap)
+
+---
+
+## 📅 Day 2 — Chat brain + User dashboard
+
+### Hour 0–2 · User dashboard + module reader
+- ⬜ `GET /api/user/me/modules`
+- ⬜ `GET /api/user/modules/:id`
+- ⬜ `/agent/dashboard` (card list with progress bars)
+- ⬜ `/agent/modules/[id]` (section reader, video iframe, image, "Continue to quiz")
+
+### Hour 2–4 · Quizzes + progress
+- ⬜ `POST /api/user/sections/:id/attempt`
+- ⬜ MCQ exact-match
+- ⬜ Open-question grading via gpt-4o-mini (with retries)
+- ⬜ `Progress` row write
+- ⬜ Quiz UI (one question at a time, lock-next-on-fail)
+
+### Hour 4–6 · RAG chat endpoint (Section 4.5 pipeline)
+- ⬜ `POST /api/chat/internal`
+- ⬜ Conversation history loader (last 6 turns)
+- ⬜ Language detector
+- ⬜ Query rewriter
+- ⬜ Intent classifier (JSON mode)
+- ⬜ Qdrant retrieval (top-k=8, optional product filter)
+- ⬜ Confidence gate (skip LLM if low)
+- ⬜ Intent-specific prompts (versioned constants)
+- ⬜ Self-check pass
+- ⬜ Structured logging (intent, lang, retrievalMax, tokens, latency)
+- ⬜ Refusal templates (en + hinglish)
+- ⬜ Circuit breaker (opossum) on OpenAI
+- ⬜ Eval set JSON + `npm run eval` script
+- ⬜ Admin `/admin/chat-test` debug page
+- ⬜ **Gate:** `npm run eval` passes
+
+### Hour 6–9 · WhatsApp bot
+- ⬜ Meta webhook GET verify
+- ⬜ POST webhook with Redis idempotency (SETNX)
+- ⬜ Phone → User lookup, account-closed guard
+- ⬜ Enqueue to BullMQ chat queue, 200 response <50ms
+- ⬜ Chat worker calls RAG pipeline → sends via Graph API (3 retries)
+- ⬜ "Ping me" button + template send
+- ⬜ Image-message graceful decline
+- ⬜ E2E test on real phone with seeded module (3 questions)
+
+---
+
+## 📅 Day 3 — Polish + Deploy
+
+### Hour 0–1 · Multi-language polish
+- ⬜ `next-intl` setup + `en.json` + `hinglish.json`
+- ⬜ Per-message language detection wired into chat reply
+- ⬜ Refusal templates verified in both languages
+
+### Hour 1–2 · Mobile responsiveness pass
+- ⬜ Test all pages at 375px and 414px
+- ⬜ Tap targets ≥44px, sticky bottom nav, large fonts
+
+### Hour 2–3 · Cross-origin auth check (before deploy)
+- ⬜ Test sameSite=none + credentials:include on a staging host
+- ⬜ Verify cookie sets across `app.<domain>` ↔ `api.<domain>`
+
+### Hour 3–6 · Deployment
+- ⬜ Frontend → Vercel (env vars set)
+- ⬜ Backend → AWS EC2 (Docker + Nginx + Certbot)
+- ⬜ DB → AWS RDS Postgres (already pre-created Day 1)
+- ⬜ Qdrant → Qdrant Cloud cluster
+- ⬜ S3 bucket for uploads (block public access, presigned URLs)
+- ⬜ DNS: `app.<domain>` → Vercel, `api.<domain>` → EC2 EIP
+- ⬜ Sentry DSN wired up + test error fired
+
+### Hour 6–8 · Final QA + handover
+- ⬜ Smoke test on real phone (admin → user → quiz → ping → WhatsApp → both languages)
+- ⬜ `npm run eval` passes against prod
+- ⬜ README updated with prod URLs
+- ⬜ 3-min Loom for manager
+- ⬜ All Definition-of-Done items in [mvp-plan.md §10](mvp-plan.md) ticked
+
+---
+
+## 📓 Daily Log
+
+### 2026-05-05 (Day 1)
+- Plan locked, progress tracker created.
+- Toolchain verified: Node 22.18.0, npm 10.9.3, Docker 29.2.1, Git 2.51.
+- Awaiting: OpenAI/Twilio/Meta/AWS/Vercel/Sentry/Qdrant accounts (user arranging).
+- Starting bootstrap (Hour 0–1).
+
+### 2026-05-06 (Day 2)
+- _(to be filled)_
+
+### 2026-05-07 (Day 3)
+- _(to be filled)_
