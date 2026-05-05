@@ -1,41 +1,44 @@
 # Motorola Sales Agent Training & Assistance — MVP Plan
 
-> **Goal:** A web platform where Motorola admins onboard sales agents, build training modules (text, video, PDF, PPT, images), test agents with quizzes, talk to a voice tutor, and let agents chat with a WhatsApp bot trained on the same knowledge base. Mobile-first, multi-language, scalable.
+> **Goal:** A web platform where Motorola admins onboard sales agents, build AI-assisted training modules (text, video, PDF, PPT, images), test agents with quizzes, and let agents chat with a WhatsApp bot trained on the same knowledge base. Mobile-first, multi-language, scalable.
 
-> **Time budget:** 2 days. This is aggressive for the full scope. Read **Section 0** below to see what we will *cut* for the 2-day MVP and what we will *defer*. The plan is written so a beginner can follow it line by line.
+> **Time budget:** 5 days solo (revised 2026-05-06 from 3 days when we added AI-assisted module generation to MVP scope). Read **Section 0** below for what's in vs. deferred. **Live setup checklist for the operator:** [setup.md](setup.md). **Live progress tracker:** [progress.md](progress.md).
 
 ---
 
-## Section 0 — Reality Check & Scope for 2 Days
+## Section 0 — Reality Check & Scope for 5 Days
 
-The full requirement is large. To finish in 2 days we will:
-
-**Build in 2 days (must-have MVP):**
+**Build in 5 days (must-have MVP):**
 1. Project skeleton (frontend + backend + DB + vector DB + Redis) running locally with `docker compose up`.
 2. Auth — admin login (email + password) and user login (phone + OTP).
 3. Admin can add users (with all the fields you listed) and close their accounts.
-4. Admin can create a training module with **product name + model name + category** fields, upload files (PDF / DOCX / TXT / PPTX / images), paste instruction text, add **video / image / PPT / PDF links** that the agent will see inside sections.
-5. **Seed module on Day 1:** "Motorola Edge 70 Pro — Nightography" using the supplied PDF. End-to-end demo runs against this module.
-6. System ingests files → chunks → embeddings → stores in Qdrant. Background queue (BullMQ) so uploads never block.
-7. User dashboard: list of assigned modules, section-by-section reading (renders linked videos / PPTs / images / text), end-of-section quiz, progress tracking, language preference.
-8. WhatsApp bot answers in **two modes**:
+4. Admin creates a training module by **uploading source data** (PDFs / DOCX / TXT / PPTX / images / instruction text) plus shell metadata (title, photo URL, productName, modelName, category, description).
+5. System **ingests sources**: chunk → embed → Qdrant (`motorola_kb` collection) — this is the bot's knowledge base. BullMQ queue so uploads never block the UI.
+6. **System auto-generates the module's sections** from the ingested content via `gpt-4o-mini` — each section gets title, body (markdown 200–400 words), and 1–2 quiz questions with answers. Admin reviews, edits any field, regenerates if unhappy, then publishes.
+7. **Demo module:** admin creates "Motorola Edge 70 Pro — Nightography" via the UI — uploads the supplied PDF + types one paragraph of instructions → clicks Generate → reviews → publishes.
+8. User dashboard: list of assigned modules, section-by-section reader (renders video / image / external link previews / markdown), gated quiz at end of each section, progress tracked, can't skip ahead.
+9. WhatsApp bot answers in **two modes**, strictly grounded in the KB:
    - **Product info** — "ye model ke baare mein batao", "battery kitni hai?"
    - **Objection handling** — "client bol raha hai usse ye product pasand nahi aaya", "customer wants discount"
-   Both strictly grounded in the KB. If unsure → polite refusal, never hallucinate.
-9. Languages: **English + Hinglish** (default English). See top of this turn for the reasoning.
-10. Motorola-branded theme (placeholder logo).
-11. **AI reliability layer**: intent routing, retrieval confidence gate, retries with backoff, circuit breaker, idempotent webhook, structured logs, eval set with a CI gate. Detailed in **Section 4.5**.
-12. Deploy: Frontend → Vercel, Backend + Redis → AWS EC2, DB → AWS RDS, Qdrant → Qdrant Cloud.
+   - If unsure → polite refusal, never hallucinate.
+   - Bot replies in the **same language and script** the agent typed in (English / Hinglish / Devanagari Hindi all auto-detected).
+10. **UI languages**: English + Hinglish (Devanagari Hindi UI deferred to Phase 2 — bot still replies in Devanagari if used).
+11. Motorola-branded theme (placeholder logo until brand asset arrives).
+12. **AI reliability layer**: intent routing, retrieval confidence gate, retries with backoff, circuit breaker, idempotent webhook, structured logs, eval set as a deploy gate. Detailed in **Section 4.5**.
+13. Deploy: Frontend → Vercel, Backend + Redis → AWS EC2, DB → AWS RDS, Qdrant → Qdrant Cloud.
 
 **Defer to Phase 2 (after MVP):**
-- Voice AI agent (speech-to-text + text-to-speech) — *we will leave a clean interface so it slots in later.*
+- **Section URL ingestion** — admin attaches a YouTube / Drive / web link to a section; in Phase 2 it gets transcribed/scraped and added to the KB. MVP shows the link as a clickable preview card only.
+- Voice AI agent in quizzes (speech-to-text + text-to-speech) — leave a clean interface so it slots in later.
 - WhatsApp image upload + image Q&A.
-- Pure **Devanagari Hindi** UI + chat (we ship English + Hinglish first; Devanagari is a 3-prompt-line addition later).
+- Pure **Devanagari Hindi UI strings** (ship English + Hinglish first).
 - More Indian languages (Tamil, Telugu, Marathi, Bengali, Kannada).
-- Detailed admin reporting dashboards (we ship a simple progress table + a "top unanswered questions" panel).
+- Detailed admin reporting dashboards (MVP ships a simple progress table + "top unanswered questions" panel).
 - Reranker (Cohere / bge-reranker) on top of Qdrant retrieval.
+- Hero photo upload widget (MVP accepts a pasted URL).
+- Auto-update KB when a Source is replaced/edited (MVP requires admin to delete + re-upload).
 
-If the manager insists on voice + image + many languages on Day 2, we de-scope quizzes or admin reports. **Tell the manager the trade-off on Day 1 morning** so expectations are aligned.
+> **Day-by-day breakdown:** see [progress.md](progress.md) §"Daily Log" and the per-step checklists. Section 4 below was written for the original 3-day plan and stays for reference; the active plan-of-record is progress.md.
 
 ---
 
