@@ -1,8 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { AdminLoginDto, RequestOtpDto, VerifyOtpDto } from "./auth.dto";
 import * as authService from "./auth.service";
-import { otpLimiterPerHour, otpLimiterPerMinute } from "./otp.rate-limit";
-import { Errors } from "../../utils/errors";
 import { env } from "../../config/env";
 
 const COOKIE_NAME = "auth_token";
@@ -38,14 +36,6 @@ export async function adminLogin(req: Request, res: Response, next: NextFunction
 export async function requestOtp(req: Request, res: Response, next: NextFunction) {
   try {
     const { phone } = RequestOtpDto.parse(req.body);
-    try {
-      await otpLimiterPerMinute.consume(phone);
-      await otpLimiterPerHour.consume(phone);
-    } catch {
-      throw Errors.RateLimited(
-        "Too many OTP requests for this number. Please wait a minute and try again.",
-      );
-    }
     await authService.requestUserOtp(phone);
     res.json({ ok: true });
   } catch (err) {

@@ -3,6 +3,7 @@ import { prisma } from "../../config/prisma";
 import { Errors } from "../../utils/errors";
 import { signJwt } from "../../utils/jwt";
 import { createAndSendOtp, verifyOtp as verifyOtpCode } from "../../utils/otp";
+import { otpLimiterPerHour, otpLimiterPerMinute } from "./otp.rate-limit";
 
 export async function loginAdmin(email: string, password: string) {
   const admin = await prisma.admin.findUnique({ where: { email } });
@@ -19,6 +20,29 @@ export async function loginAdmin(email: string, password: string) {
 }
 
 export async function requestUserOtp(phone: string) {
+  // 1. Existence check first — typos and unknown phones must not burn the
+  //    rate-limit budget, and they shouldn't generate any DB rows or SMS.
+  const user = await prisma.user.findUnique({ where: { phone } });
+  if (!user) {
+    throw Errors.NotFound(
+      "This phone is not registered. Ask your admin to add you.",
+    );
+  }
+  if (user.status === "CLOSED") throw Errors.AccountClosed();
+
+  // 2. Rate limit only for valid phones. Two tiers keyed by phone:
+  //    3 per minute (handles "didn't see the OTP — resend"), 10 per hour
+  //    (caps SMS spend / brute-force).
+  try {
+    await otpLimiterPerMinute.consume(phone);
+    await otpLimiterPerHour.consume(phone);
+  } catch {
+    throw Errors.RateLimited(
+      "Too many OTP requests for this number. Please wait a moment and try again.",
+    );
+  }
+
+  // 3. Create + dispatch.
   await createAndSendOtp(phone);
 }
 
