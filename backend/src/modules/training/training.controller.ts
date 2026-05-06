@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import { z } from "zod";
 import {
   CreateModuleDto,
   UpdateModuleDto,
@@ -9,6 +10,11 @@ import {
   CreateQuestionDto,
 } from "./training.dto";
 import * as svc from "./training.service";
+import { generateSections } from "./generation.service";
+
+const GenerateDto = z.object({
+  instructionText: z.string().trim().max(10_000).optional(),
+});
 
 /* ----- Modules ----- */
 
@@ -65,6 +71,20 @@ export async function publishModule(req: Request, res: Response, next: NextFunct
     const { isPublished } = PublishModuleDto.parse(req.body);
     const module = await svc.setPublished(req.params.id, isPublished);
     res.json({ module });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function generateModuleSections(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const { instructionText } = GenerateDto.parse(req.body ?? {});
+    const moduleData = await generateSections(req.params.id, instructionText);
+    res.json({ module: moduleData });
   } catch (err) {
     next(err);
   }

@@ -16,6 +16,7 @@ trainingRoutes.patch("/modules/:id", ctrl.updateModule);
 trainingRoutes.delete("/modules/:id", ctrl.deleteModule);
 trainingRoutes.post("/modules/:id/publish", ctrl.publishModule);
 trainingRoutes.post("/modules/:id/sections", ctrl.addSection);
+trainingRoutes.post("/modules/:id/generate", ctrl.generateModuleSections);
 
 // Sources (file upload + paste text + paste link)
 trainingRoutes.get("/modules/:id/sources", sourcesCtrl.listModuleSources);
