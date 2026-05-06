@@ -65,3 +65,86 @@ export async function reopenUser(id: string) {
   if (user.status === "ACTIVE") return user;
   return prisma.user.update({ where: { id }, data: { status: "ACTIVE" } });
 }
+
+/**
+ * Returns this user's training progress across every published module:
+ * each module → list of sections → status, score, attempts, the answers
+ * they submitted, and the per-question grading verdict.
+ *
+ * Admin uses this on /admin/users/[id]/progress to audit individual
+ * trainees and spot which sections / questions are tripping them up.
+ */
+export async function getUserTrainingProgress(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw Errors.NotFound("User not found");
+
+  const modules = await prisma.trainingModule.findMany({
+    where: { isPublished: true },
+    orderBy: { createdAt: "desc" },
+    include: {
+      sections: {
+        orderBy: { order: "asc" },
+        include: { questions: { orderBy: { id: "asc" } } },
+      },
+    },
+  });
+
+  const progress = await prisma.progress.findMany({
+    where: { userId, moduleId: { in: modules.map((m) => m.id) } },
+  });
+  const progressBySection = new Map(progress.map((p) => [p.sectionId, p]));
+
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      city: user.city,
+      state: user.state,
+      storeId: user.storeId,
+      status: user.status,
+    },
+    modules: modules.map((m) => {
+      const sectionsWithProgress = m.sections.map((s) => {
+        const p = progressBySection.get(s.id);
+        return {
+          id: s.id,
+          order: s.order,
+          title: s.title,
+          questions: s.questions.map((q) => ({
+            id: q.id,
+            type: q.type,
+            text: q.text,
+            options: q.options,
+            answer: q.answer, // admin sees the correct answer for context
+          })),
+          progress: p
+            ? {
+                status: p.status,
+                score: p.score,
+                attempts: p.attempts,
+                lastAttempt: p.lastAttempt,
+                lastAnswers: p.lastAnswers,
+                lastResults: p.lastResults,
+              }
+            : null,
+        };
+      });
+      const passed = sectionsWithProgress.filter(
+        (s) => s.progress?.status === "passed",
+      ).length;
+      return {
+        id: m.id,
+        title: m.title,
+        productName: m.productName,
+        modelName: m.modelName,
+        category: m.category,
+        sections: sectionsWithProgress,
+        completedSections: passed,
+        totalSections: sectionsWithProgress.length,
+        completed: passed >= sectionsWithProgress.length && sectionsWithProgress.length > 0,
+      };
+    }),
+  };
+}

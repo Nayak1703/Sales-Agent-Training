@@ -48,3 +48,16 @@ export async function reopenUser(req: Request, res: Response, next: NextFunction
     next(err);
   }
 }
+
+export async function getUserProgress(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const data = await svc.getUserTrainingProgress(req.params.id);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+}

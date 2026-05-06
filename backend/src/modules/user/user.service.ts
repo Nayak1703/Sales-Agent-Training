@@ -133,6 +133,8 @@ export async function getModuleForUser(userId: string, moduleId: string) {
             attempts: p.attempts,
             score: p.score,
             lastAttempt: p.lastAttempt,
+            lastAnswers: p.lastAnswers,
+            lastResults: p.lastResults,
           }
         : null,
     };
@@ -267,6 +269,16 @@ export async function attemptSection(
     where: { userId_sectionId: { userId, sectionId } },
   });
 
+  // Persist not just the aggregate (status/score/attempts) but also the
+  // raw answers and grader results, so:
+  //   - the agent's UI can re-show what they typed last time when they
+  //     revisit a passed section, and
+  //   - admin can audit each agent's actual submissions.
+  const lastAnswersBlob = input.answers.map((a) => ({
+    questionId: a.questionId,
+    answer: a.answer,
+  }));
+
   await prisma.progress.upsert({
     where: { userId_sectionId: { userId, sectionId } },
     create: {
@@ -276,6 +288,8 @@ export async function attemptSection(
       status: passed ? "passed" : "failed",
       attempts: 1,
       score,
+      lastAnswers: lastAnswersBlob,
+      lastResults: results,
       lastAttempt: new Date(),
     },
     update: {
@@ -287,6 +301,8 @@ export async function attemptSection(
             : "failed",
       attempts: { increment: 1 },
       score: Math.max(existing?.score ?? 0, score),
+      lastAnswers: lastAnswersBlob,
+      lastResults: results,
       lastAttempt: new Date(),
     },
   });

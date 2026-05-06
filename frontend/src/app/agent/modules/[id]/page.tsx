@@ -25,6 +25,14 @@ type Question = {
   options: string[] | null;
 };
 
+type AnswerRow = { questionId: string; answer: string };
+type ResultRow = {
+  questionId: string;
+  correct: boolean;
+  feedback: string;
+  expected?: string;
+};
+
 type SectionFull = {
   id: string;
   order: number;
@@ -36,7 +44,13 @@ type SectionFull = {
   questions: Question[];
   locked: false;
   completed: boolean;
-  progress: { status: string; attempts: number; score: number | null } | null;
+  progress: {
+    status: string;
+    attempts: number;
+    score: number | null;
+    lastAnswers?: AnswerRow[] | null;
+    lastResults?: ResultRow[] | null;
+  } | null;
 };
 
 type SectionLocked = {
@@ -383,6 +397,9 @@ function SectionView({
         sectionId={section.id}
         questions={section.questions}
         alreadyPassed={section.completed}
+        priorAnswers={section.progress?.lastAnswers ?? null}
+        priorResults={section.progress?.lastResults ?? null}
+        priorScore={section.progress?.score ?? null}
         hasNext={hasNext}
         onPassed={onPassedAdvance}
       />
@@ -400,23 +417,38 @@ type Result = {
   expected?: string;
 };
 
+function answersToState(rows: AnswerRow[] | null | undefined): AnswerState {
+  if (!rows) return {};
+  return Object.fromEntries(rows.map((r) => [r.questionId, r.answer]));
+}
+
 function Quiz({
   sectionId,
   questions,
   alreadyPassed,
+  priorAnswers,
+  priorResults,
+  priorScore,
   hasNext,
   onPassed,
 }: {
   sectionId: string;
   questions: Question[];
   alreadyPassed: boolean;
+  priorAnswers: AnswerRow[] | null;
+  priorResults: ResultRow[] | null;
+  priorScore: number | null;
   hasNext: boolean;
   onPassed: () => Promise<void>;
 }) {
-  const [answers, setAnswers] = useState<AnswerState>({});
-  const [results, setResults] = useState<Result[] | null>(null);
+  // Hydrate from the last submission so the agent can see what they typed
+  // and which ones they got right when they revisit a passed section.
+  const [answers, setAnswers] = useState<AnswerState>(
+    answersToState(priorAnswers),
+  );
+  const [results, setResults] = useState<Result[] | null>(priorResults);
   const [passed, setPassed] = useState<boolean>(alreadyPassed);
-  const [score, setScore] = useState<number | null>(null);
+  const [score, setScore] = useState<number | null>(priorScore);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

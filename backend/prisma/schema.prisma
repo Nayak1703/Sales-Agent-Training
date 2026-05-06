@@ -119,6 +119,10 @@ model Progress {
   status      String // "in_progress" | "passed" | "failed"
   score       Int?
   attempts    Int      @default(0)
+  // Most recent submission. Stored so the agent UI can show what they
+  // typed last time, and the admin's per-user progress view can audit.
+  lastAnswers Json? // [{ questionId, answer }]
+  lastResults Json? // [{ questionId, correct, feedback, expected? }]
   lastAttempt DateTime @default(now())
 
   @@unique([userId, sectionId])

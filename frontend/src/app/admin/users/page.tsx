@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Search, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Plus,
+  Search,
+  Loader2,
+  ChevronLeft,
+  ChevronRight,
+  TrendingUp,
+} from "lucide-react";
+import Link from "next/link";
 import { AdminShell } from "@/components/admin-shell";
 import { AddUserDialog } from "@/components/admin/add-user-dialog";
 import { api, ApiError } from "@/lib/api";
@@ -210,19 +218,30 @@ export default function UsersPage() {
                       <StatusPill status={u.status} />
                     </Td>
                     <Td className="text-right">
-                      <button
-                        onClick={() => toggleStatus(u)}
-                        disabled={actingId === u.id}
-                        className="inline-flex h-8 items-center justify-center rounded-full border border-white/10 bg-white/5 px-3 text-xs font-medium text-mute-200 transition-colors hover:border-white/20 hover:text-mute-50 disabled:opacity-50"
-                      >
-                        {actingId === u.id ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : u.status === "ACTIVE" ? (
-                          "Close"
-                        ) : (
-                          "Reopen"
-                        )}
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <Link
+                          href={`/admin/users/${u.id}/progress`}
+                          aria-label="View training progress"
+                          title="View training progress"
+                          className="inline-flex h-8 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 text-xs font-medium text-mute-200 transition-colors hover:border-moto-blue/40 hover:text-moto-blue"
+                        >
+                          <TrendingUp size={12} />
+                          <span className="hidden sm:inline">Progress</span>
+                        </Link>
+                        <button
+                          onClick={() => toggleStatus(u)}
+                          disabled={actingId === u.id}
+                          className="inline-flex h-8 items-center justify-center rounded-full border border-white/10 bg-white/5 px-3 text-xs font-medium text-mute-200 transition-colors hover:border-white/20 hover:text-mute-50 disabled:opacity-50"
+                        >
+                          {actingId === u.id ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : u.status === "ACTIVE" ? (
+                            "Close"
+                          ) : (
+                            "Reopen"
+                          )}
+                        </button>
+                      </div>
                     </Td>
                   </tr>
                 ))
