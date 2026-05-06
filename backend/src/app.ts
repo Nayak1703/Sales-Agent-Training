@@ -12,6 +12,7 @@ import { qdrant, QDRANT_COLLECTION } from "./config/qdrant";
 import { authRoutes } from "./modules/auth/auth.routes";
 import { usersRoutes } from "./modules/users/users.routes";
 import { trainingRoutes } from "./modules/training/training.routes";
+import { userRoutes } from "./modules/user/user.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -79,8 +80,8 @@ export function createApp(): Express {
   app.use("/api/auth", authRoutes);
   app.use("/api/admin/users", usersRoutes);
   app.use("/api/admin", trainingRoutes); // /modules, /sections, /questions
-  // app.use("/api/user", userRoutes);   // Day 2
-  // app.use("/api/chat", chatRoutes);   // Day 2
+  app.use("/api/user", userRoutes); // /me/modules, /modules/:id, /sections/:id/attempt
+  // app.use("/api/chat", chatRoutes);   // Step 9
 
   app.use(notFoundHandler);
   app.use(errorHandler);
