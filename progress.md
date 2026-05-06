@@ -77,19 +77,17 @@
 
 ---
 
-## 🚧 Step 7b–c — Admin module wizard UI (Day 3, 2026-05-07)
+## ✅ Step 7b–c — Admin module wizard UI (Day 3, 2026-05-07)
 
-**No external blockers — pure frontend work.**
-
-- ⬜ `/admin/modules` — list with cover image, status pill, section/source counts
-- ⬜ `/admin/modules/new` — wizard: shell → upload → generate → review/edit → publish
-- ⬜ `/admin/modules/[id]` — editor: section list, per-section editor, quiz editor
-- ⬜ Source upload widget with status badges (pending/processing/processed/failed) — polls `GET /sources` every 3s
-- ⬜ "✨ Generate sections" button — disabled until at least one Source is `processed`; shows toast + reload on success
-- ⬜ Per-section: edit title/body (markdown), edit quiz, regenerate-this-section button (Phase 2 needs `edited` flag — for MVP, regen wipes everything)
-- ⬜ External link card with preview (favicon + scraped title) — display-only, NOT ingested in MVP
-- ⬜ Publish/unpublish toggle
-- ⬜ `/admin` Modules card un-disabled, links to `/admin/modules`
+- ✅ `/admin/modules` — card grid with deterministic gradient covers, debounced search, All/Draft/Published filter, pagination, empty state
+- ✅ `/admin/modules/new` — shell form (title/product/model/category/description) → POST → redirect into the editor's Sources tab
+- ✅ `/admin/modules/[id]` — editor with pill-style tabs (`?tab=` query param so refresh keeps state), badge counts on Sources/Sections
+- ✅ Overview tab — dirty-aware Save (button label flips to "Saved"), Discard, Danger zone with two-step Delete
+- ✅ Sources tab — Upload file (drag-drop + click) / Paste text / Add link; status pills for pending/processing/processed/failed; polls GET /sources every 3s while anything in-flight; optimistic delete with rollback
+- ✅ Sections tab — ✨ Generate panel (instruction textarea, two-step regenerate confirm, disabled until ≥1 processed source); accordion of sections with title + body preview; expand to view full body + quiz (MCQ correct option highlighted); inline edit for title + body; two-step delete
+- ✅ Publish tab — StatusCard (draft-ready / draft-blocked / published) + readiness checklist (sections / questions / processed sources); two-step Unpublish confirm; Publish disabled when checklist isn't green
+- ✅ `/admin` Modules dashboard card un-disabled; sidebar Modules link active
+- ⏭️ Per-question edit, regenerate-single-section, drag-to-reorder, link preview thumbnails → Phase 2
 
 ## 🚧 Day 4 — Agent reader + RAG chat + WhatsApp bot
 
@@ -153,8 +151,16 @@
 - 24 commits total on `origin/main`.
 - **No active blockers** for Day 3. WhatsApp template approval (24-48h) is the next critical-path arrangement; user to submit ASAP.
 
-### 2026-05-07 (Day 3)
-- _(to be filled — frontend admin wizard)_
+### 2026-05-07 (Day 3) — admin wizard complete
+- Built /admin/modules list (card grid, search, status filter, pagination).
+- Built /admin/modules/new (create-shell form).
+- Built /admin/modules/[id] editor with 4 tabs (Overview / Sources / Sections / Publish), all interactive end-to-end.
+- Sources tab supports file upload (drag-drop + click), paste text, paste link; live status polling.
+- Sections tab integrates the Step 7e generate endpoint with full edit/delete affordances.
+- Publish tab gates publish behind a readiness checklist.
+- Sidebar Modules link + dashboard Modules card un-disabled.
+- 30 commits total on `origin/main`.
+- No active blockers for Day 4. WhatsApp template approval (24-48h) still the critical-path arrangement.
 
 ### 2026-05-08 (Day 4)
 - _(to be filled — agent reader + RAG chat + WhatsApp)_
