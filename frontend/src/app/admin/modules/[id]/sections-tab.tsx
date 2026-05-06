@@ -114,9 +114,14 @@ function GeneratePanel({
     setBusy(true);
     setError(null);
     try {
-      await api.post(`/api/admin/modules/${moduleId}/generate`, {
-        instructionText: instruction || undefined,
-      });
+      // Generation is the one slow endpoint — gpt-4o-mini takes 30-60s for
+      // a full 4-7 section / 4-5 question journey. Override the default
+      // 15s axios timeout so the browser doesn't cancel mid-flight.
+      await api.post(
+        `/api/admin/modules/${moduleId}/generate`,
+        { instructionText: instruction || undefined },
+        { timeout: 120_000 },
+      );
       setInstruction("");
       setConfirming(false);
       await onMutated();

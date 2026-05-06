@@ -68,6 +68,16 @@ api.interceptors.response.use(
         body?.details,
       );
     }
+    // Distinguish a genuine timeout from "no server reachable" — the messages
+    // are very different, and conflating them sends the operator chasing the
+    // wrong issue.
+    if (err.code === "ECONNABORTED" || /timeout/i.test(err.message ?? "")) {
+      throw new ApiError(
+        0,
+        "TIMEOUT",
+        "The server took too long to respond. Try again, or check the backend logs.",
+      );
+    }
     // Request was made but no response (offline, CORS preflight blocked, etc).
     if (err.request) {
       throw new ApiError(
