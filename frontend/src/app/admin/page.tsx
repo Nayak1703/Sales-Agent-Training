@@ -30,10 +30,9 @@ export default function AdminDashboard() {
         <DashCard
           href="/admin/modules"
           title="Training Modules"
-          description="Build modules from PDFs, videos and links — coming next."
+          description="Upload product material, let AI draft sections + quizzes, then publish."
           accent="red"
           Icon={BookOpen}
-          disabled
         />
       </div>
     </AdminShell>

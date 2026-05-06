@@ -16,7 +16,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/modules", label: "Modules", icon: BookOpen, disabled: true },
+  { href: "/admin/modules", label: "Modules", icon: BookOpen },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
