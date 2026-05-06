@@ -146,6 +146,20 @@ export async function addQuestion(sectionId: string, input: CreateQuestionInput)
   });
 }
 
+export async function updateQuestion(id: string, input: CreateQuestionInput) {
+  const q = await prisma.question.findUnique({ where: { id } });
+  if (!q) throw Errors.NotFound("Question not found");
+  return prisma.question.update({
+    where: { id },
+    data: {
+      text: input.text,
+      type: input.type,
+      options: input.type === "mcq" ? (input.options ?? []) : Prisma.JsonNull,
+      answer: input.answer,
+    },
+  });
+}
+
 export async function deleteQuestion(id: string) {
   const q = await prisma.question.findUnique({ where: { id } });
   if (!q) throw Errors.NotFound("Question not found");

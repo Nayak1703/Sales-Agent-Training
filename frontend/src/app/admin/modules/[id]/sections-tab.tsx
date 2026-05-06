@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type { ModuleDetail } from "./page";
+import { QuestionEditor, type QuestionDraft } from "./question-editor";
 
 type Question = {
   id: string;
@@ -338,57 +339,11 @@ function SectionItem({
           )}
 
           {/* Questions */}
-          {s.questions.length > 0 ? (
-            <div className="space-y-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-mute-500">
-                Quiz · {s.questions.length} question
-                {s.questions.length === 1 ? "" : "s"}
-              </p>
-              <ul className="space-y-2">
-                {s.questions.map((q) => (
-                  <li
-                    key={q.id}
-                    className="rounded-lg border border-white/5 bg-white/[0.02] p-3"
-                  >
-                    <div className="flex items-start gap-2">
-                      <span className="mt-0.5 inline-flex size-5 items-center justify-center rounded-md bg-white/5 text-[10px] font-bold uppercase text-mute-400">
-                        {q.type === "mcq" ? "M" : "O"}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm text-mute-50">{q.text}</p>
-                        {q.type === "mcq" && q.options ? (
-                          <ul className="mt-2 space-y-1">
-                            {q.options.map((opt, i) => (
-                              <li
-                                key={i}
-                                className={`flex items-center gap-1.5 text-xs ${
-                                  opt === q.answer
-                                    ? "text-emerald-300"
-                                    : "text-mute-400"
-                                }`}
-                              >
-                                {opt === q.answer ? (
-                                  <CheckCircle2 size={11} />
-                                ) : (
-                                  <span className="size-1 rounded-full bg-mute-600" />
-                                )}
-                                {opt}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="mt-1 text-xs text-mute-500">
-                            <span className="text-mute-400">Expected:</span>{" "}
-                            {q.answer}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          <QuestionsList
+            sectionId={s.id}
+            questions={s.questions}
+            onMutated={onMutated}
+          />
 
           {err ? (
             <div className="rounded-md border border-moto-batwing/30 bg-moto-batwing/10 px-3 py-1.5 text-xs text-mute-50">
@@ -473,4 +428,209 @@ function SectionItem({
       ) : null}
     </li>
   );
+}
+
+/* ---------- Questions list (per section) ---------- */
+
+function QuestionsList({
+  sectionId,
+  questions,
+  onMutated,
+}: {
+  sectionId: string;
+  questions: Question[];
+  onMutated: () => Promise<void>;
+}) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-mute-500">
+          Quiz · {questions.length} question
+          {questions.length === 1 ? "" : "s"}
+        </p>
+        {!adding && editingId === null ? (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 text-[11px] font-medium text-mute-200 hover:border-white/20 hover:text-mute-50"
+          >
+            <Plus size={11} />
+            Add question
+          </button>
+        ) : null}
+      </div>
+
+      {questions.length > 0 ? (
+        <ul className="space-y-2">
+          {questions.map((q) => (
+            <li key={q.id}>
+              {editingId === q.id ? (
+                <QuestionEditor
+                  initial={questionToDraft(q)}
+                  target={{ kind: "update", questionId: q.id }}
+                  onSaved={async () => {
+                    setEditingId(null);
+                    await onMutated();
+                  }}
+                  onCancel={() => setEditingId(null)}
+                />
+              ) : (
+                <QuestionRow
+                  question={q}
+                  onEdit={() => {
+                    setAdding(false);
+                    setEditingId(q.id);
+                  }}
+                  onDeleted={onMutated}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : adding ? null : (
+        <p className="rounded-lg border border-dashed border-white/10 bg-white/[0.02] px-4 py-6 text-center text-xs text-mute-500">
+          No quiz questions yet. Add at least one so the agent has to pass to
+          unlock the next section.
+        </p>
+      )}
+
+      {adding ? (
+        <QuestionEditor
+          target={{ kind: "create", sectionId }}
+          onSaved={async () => {
+            setAdding(false);
+            await onMutated();
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function QuestionRow({
+  question: q,
+  onEdit,
+  onDeleted,
+}: {
+  question: Question;
+  onEdit: () => void;
+  onDeleted: () => Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function doDelete() {
+    setDeleting(true);
+    try {
+      await api.delete(`/api/admin/questions/${q.id}`);
+      await onDeleted();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Delete failed");
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <div className="group rounded-lg border border-white/5 bg-white/[0.02] p-3 transition-colors hover:border-white/10">
+      <div className="flex items-start gap-2">
+        <span className="mt-0.5 inline-flex size-5 items-center justify-center rounded-md bg-white/5 text-[10px] font-bold uppercase text-mute-400">
+          {q.type === "mcq" ? "M" : "O"}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-mute-50">{q.text}</p>
+          {q.type === "mcq" && q.options ? (
+            <ul className="mt-2 space-y-1">
+              {q.options.map((opt, i) => (
+                <li
+                  key={i}
+                  className={`flex items-center gap-1.5 text-xs ${
+                    opt === q.answer ? "text-emerald-300" : "text-mute-400"
+                  }`}
+                >
+                  {opt === q.answer ? (
+                    <CheckCircle2 size={11} />
+                  ) : (
+                    <span className="size-1 rounded-full bg-mute-600" />
+                  )}
+                  {opt}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-xs text-mute-500">
+              <span className="text-mute-400">Expected:</span> {q.answer}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          {!confirming ? (
+            <>
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label="Edit question"
+                className="inline-flex size-7 items-center justify-center rounded-md text-mute-400 transition-colors hover:bg-white/5 hover:text-mute-50"
+              >
+                <Pencil size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirming(true)}
+                aria-label="Delete question"
+                className="inline-flex size-7 items-center justify-center rounded-md text-mute-400 transition-colors hover:bg-white/5 hover:text-moto-batwing"
+              >
+                <Trash2 size={12} />
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {confirming ? (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-white/5 pt-3">
+          <span className="mr-auto text-xs text-mute-300">Delete this question?</span>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            disabled={deleting}
+            className="inline-flex h-7 items-center rounded-full border border-white/15 bg-transparent px-3 text-xs font-medium text-mute-200 hover:border-white/25 hover:text-mute-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={doDelete}
+            disabled={deleting}
+            className="inline-flex h-7 items-center gap-1 rounded-full bg-moto-batwing px-3 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+          >
+            {deleting ? (
+              <Loader2 size={10} className="animate-spin" />
+            ) : (
+              <>
+                <Trash2 size={10} /> Delete
+              </>
+            )}
+          </button>
+        </div>
+      ) : null}
+
+      {err ? (
+        <p className="mt-2 text-[11px] text-moto-batwing">{err}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function questionToDraft(q: Question): QuestionDraft {
+  return {
+    type: q.type === "mcq" ? "mcq" : "open",
+    text: q.text,
+    options: q.type === "mcq" ? (q.options ?? ["", ""]) : [],
+    answer: q.answer,
+  };
 }

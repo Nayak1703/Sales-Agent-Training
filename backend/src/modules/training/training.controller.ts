@@ -133,6 +133,16 @@ export async function addQuestion(req: Request, res: Response, next: NextFunctio
   }
 }
 
+export async function updateQuestion(req: Request, res: Response, next: NextFunction) {
+  try {
+    const input = CreateQuestionDto.parse(req.body);
+    const question = await svc.updateQuestion(req.params.id, input);
+    res.json({ question });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function deleteQuestion(req: Request, res: Response, next: NextFunction) {
   try {
     await svc.deleteQuestion(req.params.id);

@@ -35,4 +35,5 @@ trainingRoutes.delete("/sections/:id", ctrl.deleteSection);
 trainingRoutes.post("/sections/:id/questions", ctrl.addQuestion);
 
 // Questions
+trainingRoutes.patch("/questions/:id", ctrl.updateQuestion);
 trainingRoutes.delete("/questions/:id", ctrl.deleteQuestion);
