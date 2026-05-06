@@ -89,28 +89,40 @@
 - ✅ `/admin` Modules dashboard card un-disabled; sidebar Modules link active
 - ⏭️ Per-question edit, regenerate-single-section, drag-to-reorder, link preview thumbnails → Phase 2
 
-## 🚧 Day 4 — Agent reader + RAG chat + WhatsApp bot
+## ✅ Day 4 — Agent reader + RAG chat + WhatsApp bot
 
 ### Agent reader
-- ⬜ `GET /api/user/me/modules` — assigned + progress per section
-- ⬜ `GET /api/user/modules/:id` — sections gated by progress
-- ⬜ `POST /api/user/sections/:id/attempt` — MCQ exact match + open-Q graded by gpt-4o-mini
-- ⬜ Frontend `/agent` dashboard with module cards + progress bars
-- ⬜ Frontend `/agent/modules/[id]` reader, section gating, link previews, video iframe
-- ⬜ Quiz UI (one Q at a time, lock-next-on-fail)
+- ✅ `GET /api/user/me/modules` — published modules with completed/total counts + status
+- ✅ `GET /api/user/modules/:id` — sections progressively gated, locked sections ship title only
+- ✅ `POST /api/user/sections/:id/attempt` — MCQ exact match + open-Q graded by gpt-4o-mini, persists `lastAnswers` + `lastResults`
+- ✅ Frontend `/agent` dashboard — gradient module cards with progress bars, "Ping me on WhatsApp" button
+- ✅ Frontend `/agent/modules/[id]` — sidebar with sections, react-markdown body, YouTube embed, link previews, hydrates Quiz with prior answers + grades on revisit
 
 ### RAG chat (used by debug page + WhatsApp)
-- ⬜ `POST /api/chat/internal` — full pipeline from mvp-plan.md §4.5: detect lang → rewrite → classify intent → retrieve → confidence gate → prompt by intent → LLM → self-check → log
-- ⬜ Refusal templates (en + hinglish)
-- ⬜ Eval JSON + `npm run eval`
-- ⬜ Admin `/admin/chat-test` debug page
+- ✅ `POST /api/chat/internal` — full pipeline: classify (lang + intent + standalone-query in 1 LLM call) → embed → Qdrant retrieve → confidence gate → intent-specific prompt → LLM → persist with full observability
+- ✅ Refusal templates in EN / Hinglish / Devanagari Hindi
+- ✅ Soft-fail on every external dependency (classifier / embed / retrieve / LLM) — bot always says SOMETHING
+- ✅ Admin `/admin/chat-test` debug page with conversation history (sessionStorage), per-message metadata, optional product filter, suggestion chips
+- ⏭️ Eval JSON + `npm run eval` → Phase 2 (admin can iterate via the chat-test page for now)
 
 ### WhatsApp bot
-- ⬜ `POST /api/whatsapp/webhook` with Redis idempotency (SETNX)
-- ⬜ User lookup + account-closed guard
-- ⬜ BullMQ chat queue, returns 200 fast
-- ⬜ Worker calls RAG pipeline → sends via Graph API (3 retries)
-- ⬜ `POST /api/user/whatsapp/ping` sends approved template (Meta-approved by then)
+- ✅ `GET /api/whatsapp/webhook` — Meta verify with `WHATSAPP_VERIFY_TOKEN`, smoke tested 403 + 200+echo
+- ✅ `POST /api/whatsapp/webhook` — Redis SETNX idempotency on `wa:msg:<wamid>` (24h TTL), parse Meta payload via Zod
+- ✅ User lookup by E.164 phone, account-closed guard
+- ✅ Non-text messages (image/audio/etc) → polite decline with text-only invite
+- ✅ Text messages → BullMQ `whatsapp-chat` queue (concurrency 4, 3 attempts, exp backoff), webhook returns 200 in <50ms
+- ✅ Worker calls existing `chat()` RAG pipeline → sends via Graph API
+- ✅ `whatsapp.client.sendText()` + `sendApprovedTemplate()` with retry (3 attempts on 429/5xx/timeouts)
+- ✅ Dev fallback: no Meta creds → log to backend instead of calling Graph (so the whole pipeline runs without ngrok+Meta)
+- ✅ `POST /api/user/me/whatsapp/ping` — dispatches approved `motorola_ping` template, flips `whatsappOptIn=true`
+- ✅ "Ping me on WhatsApp" button on agent dashboard
+- ⏳ ngrok + Meta credentials wiring on the user's machine — see [setup.md §6](setup.md)
+- ⏭️ X-Hub-Signature-256 HMAC verification → Phase 2
+
+### User progress audit (added Day 4)
+- ✅ `Progress.lastAnswers` + `Progress.lastResults` (Json) — every attempt's raw submission + grading verdict, persisted
+- ✅ `GET /api/admin/users/:id/progress` — per-user audit endpoint
+- ✅ Frontend `/admin/users/[id]/progress` — module accordions + section rows + per-question expansion showing what the agent typed and the grader's verdict
 
 ## 🚧 Day 5 — Multi-language polish + deploy
 
@@ -162,8 +174,17 @@
 - 30 commits total on `origin/main`.
 - No active blockers for Day 4. WhatsApp template approval (24-48h) still the critical-path arrangement.
 
-### 2026-05-08 (Day 4)
-- _(to be filled — agent reader + RAG chat + WhatsApp)_
+### 2026-05-07 (Day 4) — agent + RAG + WhatsApp complete
+- Built /agent dashboard (gradient cards, progress bars), /agent/modules/[id] reader with sidebar + section content + quiz UI, react-markdown rendering, YouTube embed, link cards.
+- Quiz grader: MCQ exact match + open-Q via gpt-4o-mini with lenient phrasing / strict factual rubric. Persists answers + results so revisits show prior submissions and admin can audit.
+- Admin: per-user progress page (`/admin/users/[id]/progress`) with module accordions, section rows, per-question audit (what they typed vs canonical answer + grader feedback).
+- RAG chat pipeline: classify (lang + intent + standalone) → retrieve → confidence gate → intent-specific prompt → LLM. Refusal templates in EN/Hinglish/Devanagari. Soft-fail on every external call so the bot always replies.
+- Admin chat-test debug page with metadata bar (intent / language / retMax / latency / refused / source count), product filter, conversation persistence.
+- WhatsApp bot: webhook (GET verify + POST receive with idempotency), BullMQ worker, Graph API client with retry, "Ping me" template send, dev fallback when Meta creds unset.
+- Generation prompt iterated twice: first to be source-first (not arc-first), then to soften refusal pattern so the LLM stops bailing on cross-language Q&A even when context has signal.
+- Admin can store, edit (per-question editor with MCQ option grid + radio answer + grip-reorder), regenerate, and publish modules end-to-end.
+- 44 commits total on `origin/main`.
+- Pending external arrangements: Meta WhatsApp creds + ngrok for the live demo. The bot is fully testable from /admin/chat-test without them.
 
-### 2026-05-09 (Day 5)
-- _(to be filled — multi-lang + deploy)_
+### 2026-05-08 (Day 5 — polish)
+- _(to be filled — multi-lang UI strings + mobile pass)_
