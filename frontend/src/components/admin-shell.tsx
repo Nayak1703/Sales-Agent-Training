@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard, Users, BookOpen, LogOut } from "lucide-react";
+import { LayoutDashboard, Users, BookOpen, Bot, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 
 type NavItem = {
@@ -17,6 +17,7 @@ const NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/modules", label: "Modules", icon: BookOpen },
+  { href: "/admin/chat-test", label: "Bot tester", icon: Bot },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {

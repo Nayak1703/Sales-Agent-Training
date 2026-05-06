@@ -1,0 +1,420 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  Send,
+  Loader2,
+  Trash2,
+  Bot,
+  User as UserIcon,
+  Filter,
+  X,
+} from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import { AdminShell } from "@/components/admin-shell";
+import { api, ApiError } from "@/lib/api";
+
+type ChatResponse = {
+  reply: string;
+  intent: string;
+  language: string;
+  refused: boolean;
+  retrievalMax: number | null;
+  latencyMs: number;
+  contextSources: string[];
+};
+
+type Turn =
+  | { role: "user"; text: string; ts: number }
+  | {
+      role: "assistant";
+      text: string;
+      ts: number;
+      meta: ChatResponse;
+    };
+
+const STORAGE_KEY = "admin-chat-test-history-v1";
+
+export default function ChatTestPage() {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [input, setInput] = useState("");
+  const [productHint, setProductHint] = useState("");
+  const [showHint, setShowHint] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Restore from sessionStorage so a refresh doesn't lose the test thread.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try {
+        setTurns(JSON.parse(raw));
+      } catch {
+        /* ignore */
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
+  }, [turns]);
+
+  // Autoscroll to the latest message.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({
+      top: scrollRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [turns, busy]);
+
+  async function send() {
+    const message = input.trim();
+    if (!message || busy) return;
+
+    const userTurn: Turn = { role: "user", text: message, ts: Date.now() };
+    setTurns((t) => [...t, userTurn]);
+    setInput("");
+    setBusy(true);
+    setError(null);
+
+    try {
+      const { data } = await api.post<ChatResponse>(
+        "/api/chat/internal",
+        {
+          message,
+          channel: "web",
+          ...(productHint.trim()
+            ? { productHintOverride: productHint.trim() }
+            : {}),
+        },
+        { timeout: 60_000 }, // RAG pipeline LLM calls can take 5-15s
+      );
+      const aTurn: Turn = {
+        role: "assistant",
+        text: data.reply,
+        ts: Date.now(),
+        meta: data,
+      };
+      setTurns((t) => [...t, aTurn]);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Chat failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function clear() {
+    setTurns([]);
+    setError(null);
+    sessionStorage.removeItem(STORAGE_KEY);
+  }
+
+  return (
+    <AdminShell>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-moto-batwing">
+            Admin / Chat test
+          </p>
+          <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-mute-50 sm:text-3xl">
+            Bot playground
+          </h1>
+          <p className="mt-1 text-sm text-mute-400">
+            Talk to the WhatsApp bot directly — same RAG pipeline. Use this to
+            verify retrieval and prompt quality before showing the demo.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowHint((v) => !v)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+              productHint.trim()
+                ? "border-moto-blue/40 bg-moto-blue/10 text-moto-blue"
+                : "border-white/10 bg-white/5 text-mute-300 hover:border-white/20 hover:text-mute-50"
+            }`}
+          >
+            <Filter size={12} />
+            {productHint.trim() ? `Filter: ${productHint.trim()}` : "Filter"}
+          </button>
+          {turns.length > 0 ? (
+            <button
+              type="button"
+              onClick={clear}
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 text-xs font-medium text-mute-400 transition-colors hover:border-moto-batwing/40 hover:text-mute-50"
+            >
+              <Trash2 size={12} />
+              Clear
+            </button>
+          ) : null}
+        </div>
+      </header>
+
+      {/* Optional product filter (advanced) */}
+      {showHint ? (
+        <div className="card-surface mb-4 rounded-2xl p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-mute-500">
+            Pin retrieval to a product
+          </p>
+          <p className="mt-0.5 text-xs text-mute-400">
+            Type the exact <code className="rounded bg-white/5 px-1">productName</code>{" "}
+            from a module (e.g. <code className="rounded bg-white/5 px-1">Motorola Edge 70 Pro</code>).
+            Leave empty for global semantic retrieval.
+          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <input
+              value={productHint}
+              onChange={(e) => setProductHint(e.target.value)}
+              placeholder="Motorola Edge 70 Pro"
+              className="block h-9 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-mute-50 placeholder:text-mute-500 focus:border-moto-blue focus:outline-none focus:ring-2 focus:ring-moto-blue/40"
+            />
+            {productHint ? (
+              <button
+                type="button"
+                onClick={() => setProductHint("")}
+                className="inline-flex size-9 items-center justify-center rounded-md text-mute-400 transition-colors hover:bg-white/5 hover:text-mute-50"
+                aria-label="Clear filter"
+              >
+                <X size={14} />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Conversation */}
+      <div className="card-surface flex h-[60vh] min-h-[480px] flex-col overflow-hidden rounded-2xl">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-5">
+          {turns.length === 0 ? (
+            <EmptyState />
+          ) : (
+            <ul className="space-y-5">
+              {turns.map((t, i) => (
+                <li key={i}>
+                  {t.role === "user" ? (
+                    <UserBubble text={t.text} />
+                  ) : (
+                    <AssistantBubble text={t.text} meta={t.meta} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {busy ? (
+            <div className="mt-4 flex items-center gap-2 text-xs text-mute-500">
+              <Loader2 size={12} className="animate-spin" />
+              The bot is thinking…
+            </div>
+          ) : null}
+        </div>
+
+        {/* Composer */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+          className="border-t border-white/5 bg-white/[0.015] p-3"
+        >
+          <div className="flex items-end gap-2">
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              placeholder="Ask a product question, or paste a customer objection…  (Enter to send, Shift+Enter for newline)"
+              rows={2}
+              className="block flex-1 resize-none rounded-lg border border-white/10 bg-ink-900 px-3 py-2 text-sm text-mute-50 placeholder:text-mute-500 focus:border-moto-blue focus:outline-none focus:ring-2 focus:ring-moto-blue/40"
+            />
+            <button
+              type="submit"
+              disabled={busy || input.trim().length === 0}
+              aria-label="Send"
+              className="inline-flex h-10 min-w-[44px] items-center justify-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-ink-950 transition-transform hover:scale-[1.02] hover:bg-mute-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Send size={14} />
+              )}
+            </button>
+          </div>
+          {error ? (
+            <p className="mt-2 text-xs text-moto-batwing">{error}</p>
+          ) : null}
+        </form>
+      </div>
+
+      {/* Suggestion chips */}
+      {turns.length === 0 ? (
+        <div className="mt-4 flex flex-wrap gap-2 text-xs">
+          <SuggestionChip
+            text="What sensor does the Edge 70 Pro use for night photography?"
+            onClick={setInput}
+          />
+          <SuggestionChip
+            text="Edge 70 Pro mein Nightography kaise kaam karta hai?"
+            onClick={setInput}
+          />
+          <SuggestionChip
+            text="client bol raha hai camera Samsung jaisa nahi hai, kya bolun?"
+            onClick={setInput}
+          />
+          <SuggestionChip text="hi" onClick={setInput} />
+        </div>
+      ) : null}
+    </AdminShell>
+  );
+}
+
+/* ---------- bits ---------- */
+
+function UserBubble({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2 justify-end">
+      <div className="max-w-[78%] rounded-2xl rounded-tr-md bg-moto-blue/15 px-4 py-2.5 text-sm text-mute-50">
+        <p className="whitespace-pre-wrap leading-relaxed">{text}</p>
+      </div>
+      <span className="mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-mute-300">
+        <UserIcon size={13} />
+      </span>
+    </div>
+  );
+}
+
+function AssistantBubble({
+  text,
+  meta,
+}: {
+  text: string;
+  meta: ChatResponse;
+}) {
+  return (
+    <div className="flex items-start gap-2">
+      <span
+        className={`mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-white/10 ${
+          meta.refused
+            ? "bg-moto-batwing/10 text-moto-batwing"
+            : "bg-moto-blue/10 text-moto-blue"
+        }`}
+      >
+        <Bot size={13} />
+      </span>
+      <div className="max-w-[80%] flex-1 min-w-0">
+        <div className="rounded-2xl rounded-tl-md border border-white/5 bg-white/[0.03] px-4 py-2.5 text-sm text-mute-100">
+          <ReactMarkdown
+            components={{
+              p: ({ ...props }) => (
+                <p className="mb-2 last:mb-0 leading-relaxed" {...props} />
+              ),
+              strong: ({ ...props }) => (
+                <strong className="font-semibold text-mute-50" {...props} />
+              ),
+              ul: ({ ...props }) => (
+                <ul className="my-2 list-disc pl-5 space-y-1" {...props} />
+              ),
+              ol: ({ ...props }) => (
+                <ol className="my-2 list-decimal pl-5 space-y-1" {...props} />
+              ),
+              code: ({ ...props }) => (
+                <code className="rounded bg-white/5 px-1 py-0.5 text-xs" {...props} />
+              ),
+            }}
+          >
+            {text}
+          </ReactMarkdown>
+        </div>
+        <MetaRow meta={meta} />
+      </div>
+    </div>
+  );
+}
+
+function MetaRow({ meta }: { meta: ChatResponse }) {
+  const intentColor =
+    meta.intent === "product_info"
+      ? "text-moto-blue"
+      : meta.intent === "objection_handling"
+        ? "text-amber-300"
+        : meta.intent === "smalltalk"
+          ? "text-emerald-300"
+          : "text-mute-400";
+
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-mute-500">
+      <span className={`font-semibold uppercase tracking-wider ${intentColor}`}>
+        {meta.intent.replace("_", " ")}
+      </span>
+      <span>·</span>
+      <span>{meta.language}</span>
+      <span>·</span>
+      <span>
+        retMax{" "}
+        <span className="font-mono text-mute-300">
+          {meta.retrievalMax !== null
+            ? meta.retrievalMax.toFixed(2)
+            : "—"}
+        </span>
+      </span>
+      <span>·</span>
+      <span>{meta.latencyMs}ms</span>
+      {meta.refused ? (
+        <>
+          <span>·</span>
+          <span className="text-moto-batwing">refused</span>
+        </>
+      ) : null}
+      {meta.contextSources.length > 0 ? (
+        <>
+          <span>·</span>
+          <span title={meta.contextSources.join(", ")}>
+            {meta.contextSources.length} source
+            {meta.contextSources.length === 1 ? "" : "s"}
+          </span>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function SuggestionChip({
+  text,
+  onClick,
+}: {
+  text: string;
+  onClick: (s: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onClick(text)}
+      className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-mute-300 transition-colors hover:border-white/20 hover:bg-white/10 hover:text-mute-50"
+    >
+      {text}
+    </button>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center text-center">
+      <div className="mb-3 inline-flex size-12 items-center justify-center rounded-2xl border border-white/10 bg-moto-blue/10 text-moto-blue">
+        <Bot size={20} />
+      </div>
+      <p className="text-base font-semibold text-mute-50">
+        No messages yet
+      </p>
+      <p className="mt-1 max-w-sm text-sm text-mute-400">
+        Type a question below — product specs, customer objections, anything
+        the agent might ask the WhatsApp bot.
+      </p>
+    </div>
+  );
+}
