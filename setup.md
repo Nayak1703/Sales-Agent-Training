@@ -1,148 +1,109 @@
-# Setup Checklist — what YOU need to arrange
+# Setup Checklist — what's left to arrange
 
-> **How to use this doc:** Tick each box as you finish it. Each item says **WHAT** the credential does, **HOW** to get it (step-by-step), and **WHERE** to paste it.
-
-> **Scope (locked 2026-05-07):** demo runs **on your laptop** — no AWS, no Vercel, no domain. The only public-facing thing is the WhatsApp webhook, which we expose via **ngrok** during the demo.
-
-> **Total upfront cost: ~$1–2** (your existing OpenRouter credit covers all LLM + embedding calls). Everything else is free.
+> **Build status:** ✅ feature-complete and pushed. The whole product runs on your laptop right now.
+> **What's left:** **only the WhatsApp half** of the demo needs external arrangement (Meta credentials + ngrok). Everything else is testable today.
+> **Cost so far:** ~$1–2 of your existing OpenRouter credit.
 
 ---
 
-## ✅ DONE — Already Working
+## ✅ Already working
 
-### 1. OpenRouter API key — `OPENROUTER_API_KEY` ✅
+| | What | How to verify |
+|---|---|---|
+| 1 | OpenRouter key | `OPENROUTER_API_KEY` set in `backend/.env`. Embeddings + chat both wired to OpenRouter (`openai/text-embedding-3-small` + `openai/gpt-4o-mini`). |
+| 2 | Docker services | `docker compose ps` — postgres / qdrant / redis all `healthy`. |
+| 3 | Backend | `npm run dev` in `backend/` → http://localhost:4000. `/health/ready` returns 200 with all 3 deps OK. |
+| 4 | Frontend | `npm run dev` in `frontend/` → http://localhost:3000. Dark Motorola-branded UI. |
+| 5 | Admin flow | Sign in → create module → upload PDF → ✨ generate sections → review/edit → publish. |
+| 6 | Agent flow | Sign in via dev OTP (shown on screen) → take section quiz → progress advances. |
+| 7 | Admin audit | `/admin/users/[id]/progress` shows section attempts + per-question verdicts. |
+| 8 | Bot playground | `/admin/chat-test` — talk to the RAG bot directly. EN / Hinglish / Devanagari all reply correctly; out-of-KB refuses politely. |
 
-**Status:** Key is in `backend/.env`, smoke tested end-to-end.
-
-- [x] OpenRouter account created & credits loaded
-- [x] API key generated and pasted in `backend/.env`
-- [x] Embeddings (`text-embedding-3-small`) verified working
-- [x] Chat (`gpt-4o-mini`) verified working
-- [x] Section generation verified working
-
-### 2. Docker services (Postgres + Qdrant + Redis) ✅
-
-**Status:** Running via `docker compose up -d`. All healthy.
-
-- [x] Docker installed (Docker 29.2.1)
-- [x] `docker compose up -d` starts Postgres (port 55432), Qdrant (port 6333), Redis (port 6379)
-- [x] Postgres migrated (`npx prisma migrate deploy`)
-- [x] Admin user seeded (`npm run seed`)
-- [x] Qdrant collection `motorola_kb` auto-created on boot
-
-### 3. Backend running ✅
-
-**Status:** `npm run dev` in `backend/` → http://localhost:4000
-
-- [x] Express + TypeScript + tsx watch
-- [x] Auth (admin email/password + agent phone/OTP)
-- [x] Admin CRUD (users, modules, sections, questions, sources)
-- [x] File ingestion pipeline (upload → extract → chunk → embed → Qdrant)
-- [x] AI section generator (gpt-4o-mini via OpenRouter)
-- [x] Health check: http://localhost:4000/health
-
-### 4. Frontend running ✅
-
-**Status:** `npm run dev` in `frontend/` → http://localhost:3000
-
-- [x] Next.js 16 + React 19 + Tailwind v4
-- [x] Login page (admin + agent tabs)
-- [x] Admin dashboard, user management, module wizard
-- [x] Dark premium Motorola-branded theme
+**Default admin:** `admin@motorola.test` / `ChangeMe!123`
 
 ---
 
-## 🟧 PENDING — For WhatsApp Bot (Day 4)
+## 🟧 Remaining — only for the WhatsApp-on-real-phone demo
 
-### 5. Meta WhatsApp Cloud API — for the bot
+If you'll demo the WhatsApp bot on a real handset, you need these. **The `/admin/chat-test` page already proves the bot logic; only do the steps below if you specifically want a phone-to-phone WhatsApp demo.**
 
-**Why:** Free, official WhatsApp integration from Meta. The bot the agent talks to runs on this.
+### Step 1 · Meta WhatsApp Cloud API
 
-**What's tricky:** Sending the **first message ever** to a user requires an *approved template* — Meta reviews this in **24–48 hours**, sometimes longer. Submit ASAP.
+The long pole is template approval (24–48h Meta review). **Start this NOW even if you'll demo later.**
 
-**Cost:** Free for first 1,000 conversations/month.
-
-- [ ] 1. Go to **https://developers.facebook.com/** → **"Get Started"**
+- [ ] 1. Open **https://developers.facebook.com/** → **"Get Started"** (uses your Facebook account)
 - [ ] 2. Verify your developer account (phone, email)
-- [ ] 3. **"My Apps"** → **"Create App"** → Use case: **"Other"** → App type: **"Business"** → Continue
-- [ ] 4. App name: `Motorola Sales Bot` → Create app
-- [ ] 5. Find **"WhatsApp"** product card → **"Set up"**
-- [ ] 6. Note from **"API Setup"**:
-      - **Phone number ID** → `WHATSAPP_PHONE_ID`
-      - **Test phone number** (Meta gives this for free)
-      - **Temporary access token** (24h — generate a permanent one next)
-- [ ] 7. Generate **permanent token**: App Settings → Basic → copy App ID → Business Settings → System Users → Add → Generate New Token → permissions: `whatsapp_business_messaging`, `whatsapp_business_management` → `WHATSAPP_TOKEN`
-- [ ] 8. Pick a verify token (any random string): `WHATSAPP_VERIFY_TOKEN`
-- [ ] 9. **Submit "Ping me" template** (24–48h approval):
-      - Category: **Utility**, Name: `motorola_ping`, Language: English
+- [ ] 3. **My Apps** → **Create App** → use case: **Other** → app type: **Business**
+- [ ] 4. App name: `Motorola Sales Bot` → Create
+- [ ] 5. **WhatsApp** product card → **Set up**
+- [ ] 6. From **API Setup**, note:
+      - **Phone number ID** → goes into `WHATSAPP_PHONE_ID`
+      - **Test phone number** (Meta gives you one for free)
+      - **Temporary access token** (24h — generate a permanent one in step 7)
+- [ ] 7. Generate a **permanent token**:
+      - **Business Settings** (top-right gear) → **System Users** → **Add**
+      - Name: `Motorola Bot Admin` → Role: Admin
+      - Click your new user → **Add Assets** → assign your WhatsApp app
+      - **Generate New Token** → permissions: `whatsapp_business_messaging` + `whatsapp_business_management` → **Token never expires**
+      - Copy → goes into `WHATSAPP_TOKEN`
+- [ ] 8. Pick a **verify token** (any random string). Generator: https://1password.com/password-generator → "Memorable". Save → goes into `WHATSAPP_VERIFY_TOKEN`. Example: `swift-mocha-anchor-77`.
+- [ ] 9. **Submit the `motorola_ping` template** for approval (24–48h):
+      - WhatsApp dashboard → **Message Templates** → **Create Template**
+      - Category: **Utility**, Name: `motorola_ping`, Language: **English**
       - Body: `Hi {{1}}, your Motorola sales assistant is here. Reply with any product question or customer-handling question — answers come from your training material.`
-- [ ] 10. Open `backend/.env` and fill in:
+      - Submit. Email arrives when Meta approves (or rejects — utility templates almost always pass).
+- [ ] 10. Open `D:\schbang\motorola\backend\.env` and fill the three values:
       ```
       WHATSAPP_PHONE_ID=...
       WHATSAPP_TOKEN=...
       WHATSAPP_VERIFY_TOKEN=swift-mocha-anchor-77
       ```
+- [ ] 11. Restart backend (`Ctrl+C` then `npm run dev`).
 
-### 6. ngrok — expose webhook for WhatsApp during demo
+### Step 2 · ngrok (right before the demo)
 
-The backend's WhatsApp webhook is at `POST /api/whatsapp/webhook`. Meta needs a public HTTPS URL — ngrok forwards their requests into your local backend.
+Meta needs a public HTTPS URL for the webhook. ngrok forwards their requests into your localhost backend.
 
 - [ ] 1. Install ngrok: https://ngrok.com/download
-- [ ] 2. Sign up for free account at https://dashboard.ngrok.com → copy your auth token
-- [ ] 3. `ngrok config add-authtoken <your-token>` (one-time)
-- [ ] 4. **Right before the demo:** open a new terminal and run
-       ```
-       ngrok http 4000
-       ```
-       This prints a forwarding URL like `https://abc123.ngrok-free.app`.
-- [ ] 5. Go to your Meta app dashboard → WhatsApp → Configuration →
-        **Edit webhook**:
-        - Callback URL: `https://<your-ngrok-url>/api/whatsapp/webhook`
-        - Verify token: paste the same value you set as `WHATSAPP_VERIFY_TOKEN` in `backend/.env`
-        - Click **Verify and save** → Meta will hit your webhook with a GET
-          and your backend will echo the challenge → success.
-- [ ] 6. Subscribe to the **`messages`** webhook field (in the same page).
-- [ ] 7. From the Meta API tester, send "hi" to your test number → backend logs
-        should show the inbound message → bot replies via Graph API.
+- [ ] 2. Sign up at https://dashboard.ngrok.com → copy your auth token
+- [ ] 3. One-time: `ngrok config add-authtoken <your-token>`
+- [ ] 4. **At demo time**, in a new terminal: `ngrok http 4000`
+       — copy the `https://abc123.ngrok-free.app` URL
+- [ ] 5. Meta dashboard → **WhatsApp → Configuration → Edit webhook**:
+       - Callback URL: `https://<your-ngrok-url>/api/whatsapp/webhook`
+       - Verify token: paste the same value as `WHATSAPP_VERIFY_TOKEN` in `.env`
+       - Click **Verify and save** → if your backend is running, Meta hits your webhook with a GET and gets the challenge echoed → success
+- [ ] 6. In the same page, **subscribe to the `messages` field**.
+- [ ] 7. From the Meta API tester, send "hi" to your test number → backend logs show the inbound message → bot replies on the test number's WhatsApp.
 
-> **Heads up:** ngrok's free URL changes every time you run it. Update the Meta
-> webhook URL whenever you restart ngrok during the demo prep, but typically
-> you start ngrok once and leave it running through the demo.
-
-### 7. Twilio Verify (OPTIONAL — only for real SMS OTP)
-
-**Why:** For production. **Not needed for demo** — the app shows OTP on-screen in dev mode.
-
-- [ ] Skip for now. Console fallback works fine for testing.
+> **ngrok free URL changes per run.** Whenever you restart ngrok, paste the new URL into Meta's webhook config. Typically you start ngrok once at the start of demo prep and leave it.
 
 ---
 
-## ⏭️ DEFERRED — Not Needed for Localhost Demo
+## ⏭️ Explicitly skipped
 
-### ~~AWS (EC2 + RDS + S3)~~ — SKIPPED
-> Not deploying to AWS. Everything runs locally. Files stored in `./uploads` folder.
+These were in the original plan but are out of scope for the localhost demo. The code is structured so any of them can be wired later in <1 day.
 
-### ~~Vercel~~ — SKIPPED
-> Frontend runs locally via `npm run dev`.
-
-### ~~Qdrant Cloud~~ — SKIPPED
-> Qdrant runs locally in Docker at `localhost:6333`.
-
-### ~~Domain~~ — SKIPPED
-> No domain needed for localhost demo.
-
-### ~~Sentry~~ — OPTIONAL
-> Nice to have but not blocking. Add later if desired.
+- AWS (EC2 + RDS + S3) — running everything via `docker compose up` instead.
+- Vercel — frontend runs locally via `npm run dev`.
+- Qdrant Cloud — using the local Docker Qdrant.
+- Custom domain / HTTPS — ngrok is the only public surface.
+- Sentry — backend logs (pino) cover ops needs for the demo.
+- Twilio Verify (real SMS OTP) — dev OTP shown on the login form is enough for testing; trivially swappable later.
 
 ---
 
 ## 🔒 Reminder: never commit `.env`
 
-`backend/.env` is in `.gitignore`. The keys you paste there stay on your machine. Only the placeholder `.env.example` (with empty values) is committed.
+`backend/.env` is gitignored. The keys you paste there stay on your machine. If you ever accidentally commit one:
+
+1. Rotate the key immediately at the provider's dashboard
+2. `git rm --cached backend/.env && git commit -m "remove leaked env"`
+3. Force-push — or accept the secret is in history and rotate **every** credential
 
 ---
 
-## Quick Start (for anyone new)
+## Quick start (for anyone new cloning the repo)
 
 ```bash
 # 1. Start infrastructure
@@ -152,24 +113,31 @@ docker compose up -d
 cd backend && npm install && cd ..
 cd frontend && npm install && cd ..
 
-# 3. Run migrations + seed admin
+# 3. Migrate + seed admin (first time only)
 cd backend
 npx prisma migrate deploy
 npm run seed
+cd ..
 
-# 4. Start backend
+# 4. Backend
+cd backend
 npm run dev
+# → http://localhost:4000
 
-# 5. In another terminal — start frontend
+# 5. Frontend (in a second terminal)
 cd frontend
 npm run dev
-
-# 6. Open in browser
-# http://localhost:3000        (frontend)
-# http://localhost:4000/health (backend health check)
-# http://localhost:6333/dashboard (Qdrant dashboard)
+# → http://localhost:3000
 ```
 
-**Default admin credentials:**
-- Email: `admin@motorola.test`
-- Password: `ChangeMe!123`
+Open in browser:
+
+| URL | What |
+|---|---|
+| http://localhost:3000 | Frontend (admin + agent UIs) |
+| http://localhost:4000/health/ready | Backend health (all 3 deps) |
+| http://localhost:6333/dashboard | Qdrant collection viewer |
+
+**Default admin:** `admin@motorola.test` / `ChangeMe!123`
+
+**To clear all data (modules / users / Qdrant points):** see the wipe script we ran earlier — `DELETE FROM "TrainingModule"; DELETE FROM "User"; DELETE FROM "ChatMessage";` + `DELETE/PUT` on the Qdrant `motorola_kb` collection. Re-seed admin via `npm run seed`.
