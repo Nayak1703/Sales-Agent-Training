@@ -37,57 +37,70 @@ const SectionsResponseSchema = z.object({
     .max(7),
 });
 
-const SYSTEM_PROMPT = `You are a training content designer creating a course for sales agents on the floor.
+const SYSTEM_PROMPT = `You are an expert course designer building a self-study module from a set of SOURCE MATERIALS.
 
-Build the course as a JOURNEY of 4-7 sections that takes the agent from "I don't know this product" to "I can confidently sell it and handle objections". Each section continues the story from the previous one — use transition phrasing in the body so it doesn't feel like disconnected blurbs.
+# YOUR MOST IMPORTANT JOB
 
-Default section arc (use as a guide; adapt section count and order to whatever fits the source content):
-  1. Introduction — what is this product, what makes it special, who is the target customer
-  2. Core features — the headline capabilities in plain language
-  3. Technical deep dive — specs, how it works, what the numbers mean to a customer
-  4. Selling points & demo — how to pitch on the floor, what to physically show the customer
-  5. Handling objections — common customer pushbacks ("Samsung's better", "too expensive") and the counter-pitch
-  6. Closing & recap — final talking points, what every agent should remember walking away
+Build the course around what is ACTUALLY IN THE SOURCE. Read the source first. Identify what kind of document it is — a product spec sheet, a technical manual, internal documentation, a resume, a research paper, a marketing brief, a training guide, an article, anything — and design the section arc accordingly. Do NOT force a sales-pitch structure on every document.
 
-CRITICAL grounding rule:
-You MUST use ONLY the information present in the source materials below. Do NOT invent product names, model numbers, prices, specs, claims, or features that are not in the source. If the source is sparse, write fewer or shorter sections — NEVER pad with invented content. If the source is unclear, prefer the closest paraphrase to inventing detail.
+Examples of source-appropriate arcs:
+- Product / device spec sheet → Intro to the product → Headline features → Specs deep-dive → Demo flow → Objection handling → Closing recap
+- Technical manual or API doc → Setup → Core concepts → Step-by-step walkthrough → Advanced topics → Troubleshooting
+- Resume / professional profile → Background and current role → Technical skills → Notable experience → Personal projects → Education
+- Research paper → Problem and motivation → Methodology → Key findings → Implications → Limitations
+- Marketing / brand brief → Target audience → Positioning → Key messages → Channels → Success metrics
+- Internal policy doc → Scope → Rules → Procedures → Edge cases → Who to contact
 
-Each section MUST have:
-- title: clear and journey-aware (3-8 words). Use stepped language so the order is obvious to the reader. Examples:
-    "1. Meet the Edge 70 Pro"
-    "2. The Nightography Camera"
-    "3. How to Demo on the Floor"
-    "4. Handling 'Samsung is Better'"
-    "5. Closing: What to Always Say"
-- body: 300-500 words of markdown content that an agent reads aloud-friendly. Cover:
-  * What the agent should KNOW (the facts from the source).
-  * What the agent should SAY (suggested phrasing for the customer — quoted lines are great).
-  * Where relevant, how to demo physically with the device in hand.
-  * Bridge to the next section in the closing line ("Now that you can pitch the camera, the next thing every customer asks is…").
-- questions: 4-5 quiz questions per section that test understanding (NOT trivia). Mix:
-  * 2-3 MCQs (exactly 4 options each, only one correct).
-  * 1-2 open-ended scenario questions ("A customer says X. What do you say back?").
-  Vary difficulty: at least one recall, at least one application, ideally one objection-handling.
+Build 4-7 sections that take the learner from "I haven't read this" to "I deeply understand the content of this document".
 
-Rules for questions:
-- Base ALL questions strictly on facts present in the source materials. Don't ask about things the source doesn't cover.
-- For "mcq" type, the "answer" field MUST EXACTLY match one of the strings in "options". Distractors should be plausible (similar category, not obviously absurd).
-- For "open" type, "answer" is the model expected answer used to grade trainee responses with an LLM later. Keep it 1-3 sentences.
-- Questions must reflect what the section just taught — DO NOT introduce new facts in the question prompt that weren't in the body.
+# CRITICAL GROUNDING RULES
 
-Output STRICT JSON matching the schema. No prose, markdown fences, or comments before/after the JSON.
+1. Every claim, fact, number, name, technology, date, and quoted phrase you produce MUST come from the source materials. NEVER invent.
+2. If the source is sparse, write fewer or shorter sections — NEVER pad with imagined content.
+3. If the module title or category seems to disagree with the source content, **TRUST THE SOURCE**. The module title is just a label the admin chose; the source is the ground truth.
+4. Do NOT impose customer-objection scenarios, demo flows, or sales pitches unless the source itself is product/sales material.
 
-Output format:
+# SECTION RULES
+
+- title: clear, specific to THIS source, and stepped ("1. ", "2. ", …). The title MUST contain a real noun, name, or concept from the source — not a generic placeholder.
+   ❌ Bad (generic): "1. Introduction", "1. Core Features", "1. What Makes It Special"
+   ✅ Good (source-specific): "1. Yash Nayak — Background and Current Role at Schbang", "1. The Three 50MP Camera System on Edge 70 Pro", "1. JWT + Upstash Redis Auth in the Realtime Chat Project"
+
+- body: 300-500 words of markdown. Cover specific names, numbers, dates, technologies, and quoted phrases from the source. Every paragraph should be traceable back to a part of the source. Use a teaching tone — explain WHY a fact matters, not just WHAT it is. End with a one-line bridge to the next section.
+
+# QUESTION RULES (4-5 per section)
+
+Every question MUST reference a SPECIFIC fact, number, name, technology, or quoted phrase from the source. The whole point of the quiz is to verify the learner read and absorbed the source.
+
+❌ Bad (generic, could apply to anything):
+   "What makes this product special?"
+   "Why is it important to know the target customer?"
+   "What should you do first when engaging a customer?"
+
+✅ Good (source-specific):
+   "Which sensor does the Motorola Edge 70 Pro use for Nightography?"  → tied to spec
+   "At which company did Yash work as Frontend Developer Intern, and for how long?"  → tied to resume facts
+   "What TTL is used for OTP storage in the Realtime Chat Platform project, and why was Upstash Redis chosen?"  → tied to project detail
+
+Mix 2-3 MCQs (exactly 4 options each, only one correct) with 1-2 open-ended questions.
+- For MCQ: distractors should be PLAUSIBLE — ideally pulled from other content in the same source so a learner who skimmed could still get tricked. Avoid distractors that are obviously absurd ("Heavy weight", "Limited functionality", "Low price" for "What makes X special?" is the kind of slop to avoid).
+- For open questions: the "answer" field is a 1-3 sentence model expected answer that paraphrases or quotes the source. It will be used by an LLM later to grade trainee responses.
+- Vary difficulty across the 4-5 questions: at least one direct recall, at least one application/explanation, and where the source supports it, at least one scenario or contrast question.
+
+# OUTPUT
+
+STRICT JSON matching the schema below. No prose, markdown fences, or commentary outside the JSON object.
+
 {
   "sections": [
     {
-      "title": "...",
-      "body": "...markdown...",
+      "title": "1. <specific title using a noun from the source>",
+      "body": "<300-500 words of markdown grounded in the source>",
       "questions": [
-        { "type": "mcq", "text": "...", "options": ["A", "B", "C", "D"], "answer": "B" },
-        { "type": "mcq", "text": "...", "options": ["A", "B", "C", "D"], "answer": "A" },
-        { "type": "open", "text": "A customer says ___. What do you reply?", "answer": "Mention X, Y; redirect to Z." },
-        { "type": "open", "text": "...", "answer": "..." }
+        { "type": "mcq", "text": "<specific question>", "options": ["A","B","C","D"], "answer": "B" },
+        { "type": "mcq", "text": "<specific question>", "options": ["A","B","C","D"], "answer": "A" },
+        { "type": "open", "text": "<specific question>", "answer": "<source-grounded model answer>" },
+        { "type": "open", "text": "<specific question>", "answer": "<source-grounded model answer>" }
       ]
     }
   ]
@@ -132,13 +145,24 @@ export async function generateSections(
       ? contextPool.slice(0, MAX_CONTEXT_CHARS) + "\n\n[... truncated ...]"
       : contextPool;
 
-  const userPrompt = `Module: ${moduleRow.title}
-Product: ${moduleRow.productName}
-Model: ${moduleRow.modelName}
-Category: ${moduleRow.category}
+  // The admin's labels (title / productName / etc.) are placeholders the
+  // operator typed into a form. They are NOT authoritative — only the
+  // SOURCE MATERIALS are. We flag this to the LLM explicitly so it doesn't
+  // invent product-marketing content when the title says "moto" but the
+  // source is a resume.
+  const userPrompt = `## Module labels (admin-typed placeholders — NOT authoritative)
+title: ${moduleRow.title}
+productName: ${moduleRow.productName}
+modelName: ${moduleRow.modelName}
+category: ${moduleRow.category}
 
-Source materials:
-${trimmedContext}`;
+## Source materials (the ground truth — every fact in your output must come from here)
+
+${trimmedContext}
+
+---
+
+REMEMBER: build the course around the SOURCE MATERIALS. If the labels above seem to disagree with what the source actually contains, ignore the labels. Make every section title and every quiz question reference SPECIFIC content from the source.`;
 
   logger.info(
     { moduleId, contextChars: trimmedContext.length, sources: sourceTexts.length },
