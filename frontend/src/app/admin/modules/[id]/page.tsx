@@ -15,6 +15,15 @@ import {
 import { AdminShell } from "@/components/admin-shell";
 import { api, ApiError } from "@/lib/api";
 import { SourcesTab } from "./sources-tab";
+import { SectionsTab } from "./sections-tab";
+
+type Question = {
+  id: string;
+  type: string;
+  text: string;
+  options: string[] | null;
+  answer: string;
+};
 
 type Section = {
   id: string;
@@ -23,7 +32,7 @@ type Section = {
   body: string;
   videoUrl: string | null;
   imageUrl: string | null;
-  questions: { id: string; type: string; text: string }[];
+  questions: Question[];
 };
 
 type Source = {
@@ -134,7 +143,7 @@ function ModuleEditorPageInner() {
           <p className="text-xs font-medium uppercase tracking-wide text-moto-batwing">
             Module editor
           </p>
-          <h1 className="mt-1.5 break-words text-2xl font-semibold tracking-tight text-mute-50 sm:text-3xl">
+          <h1 className="mt-1.5 wrap-break-word text-2xl font-semibold tracking-tight text-mute-50 sm:text-3xl">
             {data.title}
           </h1>
           <p className="mt-1 text-xs text-mute-500">
@@ -187,7 +196,9 @@ function ModuleEditorPageInner() {
       {activeTab === "sources" && (
         <SourcesTab moduleId={moduleId} onMutated={fetchModule} />
       )}
-      {activeTab === "sections" && <ComingSoon what="Sections" />}
+      {activeTab === "sections" && (
+        <SectionsTab module={data} onMutated={fetchModule} />
+      )}
       {activeTab === "publish" && <ComingSoon what="Publish" />}
     </AdminShell>
   );
