@@ -16,6 +16,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { api, ApiError } from "@/lib/api";
 import { SourcesTab } from "./sources-tab";
 import { SectionsTab } from "./sections-tab";
+import { PublishTab } from "./publish-tab";
 
 type Question = {
   id: string;
@@ -199,7 +200,9 @@ function ModuleEditorPageInner() {
       {activeTab === "sections" && (
         <SectionsTab module={data} onMutated={fetchModule} />
       )}
-      {activeTab === "publish" && <ComingSoon what="Publish" />}
+      {activeTab === "publish" && (
+        <PublishTab module={data} onMutated={fetchModule} />
+      )}
     </AdminShell>
   );
 }
@@ -489,19 +492,6 @@ function CenterMessage({ title, body }: { title: string; body: string }) {
       <h1 className="text-xl font-semibold text-mute-50">{title}</h1>
       <p className="mt-2 text-sm text-mute-400">{body}</p>
     </section>
-  );
-}
-
-function ComingSoon({ what }: { what: string }) {
-  return (
-    <div className="card-surface rounded-2xl px-6 py-16 text-center">
-      <h3 className="text-base font-semibold text-mute-50">
-        {what} — coming next
-      </h3>
-      <p className="mt-1.5 text-sm text-mute-400">
-        Wiring this tab in the next commit.
-      </p>
-    </div>
   );
 }
 
