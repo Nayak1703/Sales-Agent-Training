@@ -6,45 +6,41 @@
 
 ---
 
-## 🟥 TOMORROW MORNING — BLOCKING
+## 🟥 BEFORE WE CONTINUE — BLOCKING
 
-Without this, I can't continue with Day 2 (file ingestion + auto-generated sections).
+Without this, I can't run ingestion or LLM-touching endpoints.
 
-### 1. OpenAI API key — `OPENAI_API_KEY`
+### 1. OpenRouter API key — `OPENROUTER_API_KEY`
 
-**Why we need it:** Two jobs.
-1. **Embeddings** — turn the PDFs you upload into vectors so the bot can find relevant info.
-2. **LLM** — auto-generate module sections from uploaded content; answer questions in the WhatsApp bot.
+**Why this single key covers everything:** OpenRouter is an OpenAI-compatible gateway that exposes **both** chat models (`openai/gpt-4o-mini`) **and** embedding models (`openai/text-embedding-3-small`) under one billing relationship. One signup, one key, one bill.
 
-**Cost:** ~$5 covers the entire build, demo, and probably a month of light use. Per call:
-- Embeddings: ~$0.0001 per chunk (cents per PDF)
-- gpt-4o-mini: ~$0.0015 per generated section, ~$0.001 per chat reply
+**Cost:** ~$1–2 covers the entire build and demo. Per call:
+- Embeddings: ~$0.02 per 1M tokens (your full Edge 70 Pro PDF embeds for ~1¢)
+- gpt-4o-mini chat: ~$0.15 / $0.60 per 1M input / output tokens
 
-**Steps:**
+**Steps (you've already done #1–3, just rotate + paste):**
 
-- [ ] 1. Open **https://platform.openai.com/signup** and sign up (Google login is fine)
-- [ ] 2. Verify your email
-- [ ] 3. (Optional but speeds up rate limits) Add a phone number to your profile
-- [ ] 4. Open **https://platform.openai.com/settings/organization/billing**
-- [ ] 5. Click **"Add payment method"** → enter card details
-- [ ] 6. Click **"Add to credit balance"** → enter **$5** (min) → confirm
-- [ ] 7. Wait ~30 seconds for credit to apply
-- [ ] 8. Open **https://platform.openai.com/api-keys**
-- [ ] 9. Click **"+ Create new secret key"**
-- [ ] 10. Name it: `motorola-mvp-dev`
-- [ ] 11. Permissions: **All** (default)
-- [ ] 12. Click **"Create secret key"**
-- [ ] 13. **Copy the key** that starts with `sk-...` — ⚠️ **it's only shown ONCE.** If you miss it, just create a new one.
-- [ ] 14. Open `D:\schbang\motorola\backend\.env` in your editor
-- [ ] 15. Find the line `OPENAI_API_KEY=`
-- [ ] 16. Paste your key right after the `=`, no spaces, no quotes:
+- [x] 1. ~~https://openrouter.ai → Sign up~~ — done
+- [x] 2. ~~Add credit~~ — done (paid account)
+- [ ] 3. **Rotate the key you accidentally pasted in chat** (assume leaked):
+      - Go to **https://openrouter.ai/settings/keys**
+      - Delete the existing "Motorola Agent" key (the one ending `…b56`)
+      - Click **"Create Key"**
+      - Name: `Motorola Agent`
+      - Set a **Credit limit** (e.g. `$5`) — caps blast radius if leaked again
+      - Copy the new `sk-or-v1-...` key
+- [ ] 4. Open `D:\schbang\motorola\backend\.env` in your editor
+- [ ] 5. Find the line `OPENROUTER_API_KEY=` (recently renamed; if you still see `OPENAI_API_KEY=`, replace the variable name too)
+- [ ] 6. Paste the key right after the `=`, no spaces, no quotes:
       ```
-      OPENAI_API_KEY=sk-proj-AAAAA...
+      OPENROUTER_API_KEY=sk-or-v1-...
       ```
-- [ ] 17. Save the file
-- [ ] 18. **Restart** your backend `npm run dev` once (so the env loader picks it up)
+- [ ] 7. Save the file
+- [ ] 8. **Restart** the backend (Ctrl+C in the terminal running `npm run dev`, then `npm run dev` again — env loader runs only at boot)
 
-**Tell me "OpenAI key is in"** and I'll resume Step 7d.
+> **Important:** never paste API keys into chat, screenshots, GitHub issues, Slack, etc. They equal real money. Pattern is: paste only into `.env` on your machine.
+
+**Then reply: "OpenRouter key rotated and in .env."** I'll resume Step 7d immediately.
 
 ---
 

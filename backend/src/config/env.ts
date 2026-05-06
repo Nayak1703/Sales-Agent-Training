@@ -21,7 +21,11 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
   JWT_EXPIRES_IN: z.string().default("24h"),
 
-  OPENAI_API_KEY: z.string().optional(),
+  // We hit OpenRouter (OpenAI-compatible) for both chat and embeddings,
+  // so a single key covers everything. Optional so the rest of the API
+  // boots fine without it; ingestion + LLM endpoints fail with a clean
+  // 503 if not set.
+  OPENROUTER_API_KEY: z.string().optional(),
 
   QDRANT_URL: z.string().url().default("http://localhost:6333"),
   QDRANT_API_KEY: z.string().optional(),

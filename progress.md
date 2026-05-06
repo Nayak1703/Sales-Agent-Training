@@ -12,7 +12,7 @@
 
 | Blocker | Needed for | Status |
 |---|---|---|
-| **OpenAI API key** | embeddings, auto-generation, chat, intent | ⛔ **BLOCKING ingestion + LLM endpoints** — see setup.md §1 |
+| **OpenRouter API key** (covers both chat AND embeddings via `openai/text-embedding-3-small`) | embeddings, auto-generation, chat, intent | ⛔ **BLOCKING ingestion + LLM endpoints** — rotate the leaked key + see setup.md §1 |
 | Meta WhatsApp Cloud API + permanent token + "Ping me" template approval | WhatsApp bot (Day 4) | ⏳ start this week — setup.md §2 (24–48h template review) |
 | Twilio Verify OR MSG91 (optional) | real SMS OTPs (dev uses console fallback) | ⏳ optional — setup.md §3 |
 | Qdrant Cloud cluster | prod vector store | ⏳ Day 5 — setup.md §6 |
