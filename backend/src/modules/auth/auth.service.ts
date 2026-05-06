@@ -42,8 +42,8 @@ export async function requestUserOtp(phone: string) {
     );
   }
 
-  // 3. Create + dispatch.
-  await createAndSendOtp(phone);
+  // 3. Create + dispatch. Returns { devCode } in dev mode for test convenience.
+  return await createAndSendOtp(phone);
 }
 
 export async function verifyUserOtp(phone: string, code: string) {

@@ -42,8 +42,17 @@ type BackendErrorBody = {
 export const api: AxiosInstance = axios.create({
   baseURL,
   withCredentials: true,
-  headers: { "Content-Type": "application/json" },
   timeout: 15_000,
+});
+
+// Auto-set Content-Type: only use application/json when the body is NOT
+// FormData. When sending FormData (file uploads), let the browser set the
+// correct multipart/form-data boundary automatically.
+api.interceptors.request.use((config) => {
+  if (!(config.data instanceof FormData)) {
+    config.headers["Content-Type"] = "application/json";
+  }
+  return config;
 });
 
 api.interceptors.response.use(

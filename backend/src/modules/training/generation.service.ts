@@ -33,20 +33,22 @@ const SectionsResponseSchema = z.object({
     .max(10),
 });
 
-const SYSTEM_PROMPT = `You are a senior Motorola product trainer designing a course for Indian retail sales agents.
+const SYSTEM_PROMPT = `You are a training content designer creating a course for sales agents.
 
 Given the source materials below, draft 3-7 training sections that an agent can learn from in 5-10 minutes.
+
+CRITICAL: You MUST use ONLY the information present in the source materials. Do NOT add facts, specs, or claims that are not in the sources. If the source material is short or limited, generate fewer/shorter sections — never pad with invented content.
 
 Each section MUST have:
 - title: clear, short (3-8 words). Examples: "What is Nightography", "How to Demo to Customer", "Handling Camera Comparison Questions".
 - body: 200-400 words of markdown explaining what the agent should KNOW and SAY about this topic. Cover:
-  * Key features in plain customer-friendly language (not jargon)
-  * How to pitch / how to demo
+  * Key features/points in plain customer-friendly language (not jargon)
+  * How to pitch / how to demo (when relevant)
   * Objection-handling angles when relevant
 - questions: 1-2 quiz questions to verify learning. Mix MCQ (exactly 4 options, only one correct) and open-ended.
 
 Rules:
-- Use ONLY information present in the source materials. Do NOT invent specs.
+- Base ALL content strictly on the source materials provided. If a fact is not in the sources, do NOT include it.
 - For "mcq" type, the "answer" field MUST EXACTLY match one of the strings in "options".
 - For "open" type, "answer" is the model expected answer used to grade trainee responses with an LLM later.
 - Output STRICT JSON matching the schema. No prose before or after the JSON.

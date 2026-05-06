@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -13,12 +13,19 @@ type Tab = "agent" | "admin";
 function LoginPageInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const initialTab: Tab = params.get("role") === "admin" ? "admin" : "agent";
-  const [tab, setTab] = useState<Tab>(initialTab);
+  // Tab is fully derived from the URL — no useState + useEffect dance, which
+  // would cause the cascading-renders warning in React 19. Switching tabs
+  // updates the URL via setTab below; "?role=admin" => Admin, anything else
+  // => Sales Agent. Bonus: the browser back/forward buttons work for free.
+  const tab: Tab = params.get("role") === "admin" ? "admin" : "agent";
 
-  useEffect(() => {
-    setTab(params.get("role") === "admin" ? "admin" : "agent");
-  }, [params]);
+  function setTab(next: Tab) {
+    const sp = new URLSearchParams(params.toString());
+    if (next === "admin") sp.set("role", "admin");
+    else sp.delete("role");
+    const qs = sp.toString();
+    router.replace(qs ? `/login?${qs}` : "/login", { scroll: false });
+  }
 
   return (
     <section className="relative isolate flex flex-1 items-center justify-center px-5 py-16 sm:px-8 sm:py-24">
@@ -259,20 +266,26 @@ function AgentForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [devCode, setDevCode] = useState<string | null>(null);
 
   async function requestOtp(e?: React.FormEvent) {
     e?.preventDefault();
     setError(null);
     setInfo(null);
+    setDevCode(null);
     setLoading(true);
     try {
-      await api.post("/api/auth/user/request-otp", { phone });
-      setStep("code");
-      setInfo(
-        process.env.NEXT_PUBLIC_API_URL?.includes("localhost")
-          ? "OTP sent. (Dev mode — check the backend terminal for the code.)"
-          : "OTP sent to your phone.",
+      const { data: res } = await api.post<{ ok: boolean; devCode?: string }>(
+        "/api/auth/user/request-otp",
+        { phone },
       );
+      setStep("code");
+      if (res.devCode) {
+        setDevCode(res.devCode);
+        setInfo("OTP sent. Dev mode — code shown below for convenience.");
+      } else {
+        setInfo("OTP sent to your phone.");
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to send OTP");
     } finally {
@@ -338,6 +351,17 @@ function AgentForm() {
         className={`${inputClass()} h-12 text-center text-xl tracking-[0.4em] font-semibold`}
       />
       <p className="mt-1.5 text-xs text-mute-500">Sent to {phone}.</p>
+      {/* DEV-ONLY: show OTP on-screen so tester doesn't need backend logs */}
+      {devCode ? (
+        <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center">
+          <p className="text-[10px] font-medium uppercase tracking-widest text-emerald-400">
+            Dev Mode — Your OTP
+          </p>
+          <p className="mt-1 text-2xl font-bold tracking-[0.5em] text-emerald-300">
+            {devCode}
+          </p>
+        </div>
+      ) : null}
       {info ? (
         <div className="mt-3 rounded-lg border border-moto-blue/30 bg-moto-blue/5 px-3 py-2 text-xs text-mute-200">
           {info}
@@ -356,6 +380,7 @@ function AgentForm() {
               setCode("");
               setError(null);
               setInfo(null);
+              setDevCode(null);
             }}
             className="text-mute-400 hover:text-mute-50"
           >

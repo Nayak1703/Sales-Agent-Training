@@ -36,8 +36,14 @@ export async function adminLogin(req: Request, res: Response, next: NextFunction
 export async function requestOtp(req: Request, res: Response, next: NextFunction) {
   try {
     const { phone } = RequestOtpDto.parse(req.body);
-    await authService.requestUserOtp(phone);
-    res.json({ ok: true });
+    const result = await authService.requestUserOtp(phone);
+    // In dev mode, surface the OTP in the response so the tester doesn't
+    // need to dig through backend terminal logs. Never in production.
+    if (env.NODE_ENV === "development" && result?.devCode) {
+      res.json({ ok: true, devCode: result.devCode });
+    } else {
+      res.json({ ok: true });
+    }
   } catch (err) {
     next(err);
   }

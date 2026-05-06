@@ -26,13 +26,17 @@ export function generateOtp(): string {
  *   - Twilio (if env credentials present) — Phase 2 wiring.
  *   - Console fallback (dev) — printed via the structured logger.
  */
-export async function createAndSendOtp(phone: string): Promise<void> {
+export async function createAndSendOtp(phone: string): Promise<{ devCode?: string }> {
   const code = generateOtp();
   const codeHash = await bcrypt.hash(code, 10);
 
   await redis.set(otpKey(phone), codeHash, "EX", OTP_TTL_SECONDS);
 
   await dispatchOtp(phone, code);
+
+  // Return the raw code in dev so the frontend can show it on-screen for
+  // testers. Never returned in production — the route handler also guards.
+  return env.NODE_ENV === "development" ? { devCode: code } : {};
 }
 
 async function dispatchOtp(phone: string, code: string) {
