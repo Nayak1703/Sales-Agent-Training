@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { api, ApiError } from "@/lib/api";
+import { SourcesTab } from "./sources-tab";
 
 type Section = {
   id: string;
@@ -183,7 +184,9 @@ function ModuleEditorPageInner() {
       {activeTab === "overview" && (
         <OverviewTab module={data} onChanged={fetchModule} />
       )}
-      {activeTab === "sources" && <ComingSoon what="Sources" />}
+      {activeTab === "sources" && (
+        <SourcesTab moduleId={moduleId} onMutated={fetchModule} />
+      )}
       {activeTab === "sections" && <ComingSoon what="Sections" />}
       {activeTab === "publish" && <ComingSoon what="Publish" />}
     </AdminShell>
