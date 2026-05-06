@@ -1,6 +1,8 @@
 import { Router } from "express";
 import * as ctrl from "./training.controller";
+import * as sourcesCtrl from "./sources.controller";
 import { requireAuth } from "../../middleware/require-auth";
+import { uploadFile } from "../../config/multer";
 
 export const trainingRoutes = Router();
 
@@ -14,6 +16,17 @@ trainingRoutes.patch("/modules/:id", ctrl.updateModule);
 trainingRoutes.delete("/modules/:id", ctrl.deleteModule);
 trainingRoutes.post("/modules/:id/publish", ctrl.publishModule);
 trainingRoutes.post("/modules/:id/sections", ctrl.addSection);
+
+// Sources (file upload + paste text + paste link)
+trainingRoutes.get("/modules/:id/sources", sourcesCtrl.listModuleSources);
+trainingRoutes.post(
+  "/modules/:id/sources/file",
+  uploadFile,
+  sourcesCtrl.uploadFileSource,
+);
+trainingRoutes.post("/modules/:id/sources/text", sourcesCtrl.addTextSource);
+trainingRoutes.post("/modules/:id/sources/link", sourcesCtrl.addLinkSource);
+trainingRoutes.delete("/sources/:id", sourcesCtrl.deleteSource);
 
 // Sections
 trainingRoutes.patch("/sections/:id", ctrl.updateSection);
