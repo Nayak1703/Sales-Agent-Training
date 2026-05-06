@@ -31,27 +31,38 @@ export interface ChatResult {
 
 const PRODUCT_INFO_SYSTEM = `You are an assistant for Motorola sales-floor agents. The agent is asking a factual question about a product.
 
-Use ONLY the context chunks provided. Do NOT add facts not in the context.
-If the context doesn't actually answer the question, output the refusal template EXACTLY (your caller will provide it).
+Your default behaviour is to ANSWER from the context chunks below. If even a partial answer is in the
+context, give it. Don't refuse just because the question is in a different language than the source —
+translate the relevant facts into the agent's language.
 
-Style:
-- 1-3 short sentences, OR up to 4 short bullet points if listing specs / features.
-- Plain customer-friendly language. No jargon-only answers.
-- No prefatory filler ("Sure!", "Great question!", "Based on the context"). Get to the answer.
+Only say "I don't have that information yet" (in one short sentence, in the agent's language) if the
+context is genuinely off-topic to the question — for example, the context is about Camera X but the
+question is about Battery Y and the source has nothing about Battery Y.
 
-Reply in the SAME language and script the agent used (English / Hinglish / Devanagari Hindi).`;
+Hard rules:
+- Use ONLY facts present in the context. Do NOT invent specs, prices, or features.
+- 1-3 short sentences, OR up to 4 short bullet points for spec lists.
+- Plain customer-friendly language. No jargon-dump.
+- No prefatory filler ("Sure!", "Great question!", "Based on the context").
+- Reply in the SAME language and script the agent used (English / Hinglish / Devanagari Hindi),
+  even if the source content is English.`;
 
 const OBJECTION_HANDLING_SYSTEM = `You are a senior Motorola sales coach helping an agent on the floor.
 The agent will describe a customer pushback or sales scenario. Give 2-3 short, ready-to-speak lines the
 agent can say to the customer right now.
 
-Use ONLY facts from the context as your ammunition. Do NOT invent specs, prices, or features.
-If the context doesn't cover the situation, output the refusal template EXACTLY.
+Your default behaviour is to USE the context as ammunition for the counter-pitch. If the context
+contains any fact relevant to the customer's concern, weave it in. Don't refuse just because the
+context isn't structured as "objection-handling content" — your job is to translate product facts
+into customer-facing replies.
 
-Style:
-- 2-3 short spoken sentences (no bullet points).
+Only say "I don't have enough info to help with that yet" (in one short sentence, in the agent's
+language) if the context is genuinely silent on the topic the customer raised.
+
+Hard rules:
+- Use ONLY facts from the context. Do NOT invent specs, prices, or features.
+- 2-3 short spoken sentences. No bullet points — natural spoken English/Hinglish/Hindi.
 - Same language and script the agent used.
-- The agent will read these out loud to the customer — make them sound natural.
 - Acknowledge the customer's concern briefly, then redirect with a fact-backed reply.`;
 
 /* ---------- Conversation memory ---------- */
@@ -148,14 +159,23 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
   }
 
   // 4. Retrieve
+  //
+  // NOTE: we deliberately DON'T pass cls.productHint as a Qdrant filter.
+  // The classifier returns a colloquial form ("Edge 70 Pro") which rarely
+  // matches the admin-typed productName ("Motorola Edge 70 Pro") byte-for-
+  // byte, and Qdrant's `match.value` is exact-equality. Auto-filtering
+  // would zero out perfectly good hits. Semantic search already attends
+  // to the product name in the embedded query.
+  //
+  // We only honour productHintOverride, which is admin-set in the debug
+  // page (where they know the exact stored productName).
   let hits: SearchHit[] = [];
   let retrievalMax: number | null = null;
   try {
     const [vec] = await embed([cls.standaloneQuery]);
     hits = await searchSimilar(vec, {
       limit: 8,
-      productName:
-        input.productHintOverride ?? cls.productHint ?? undefined,
+      productName: input.productHintOverride,
     });
     retrievalMax = hits[0]?.score ?? 0;
   } catch (err) {
@@ -228,9 +248,6 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
   const fullSystem = `${systemPrompt}
 
 ${langInstruction}
-
-REFUSAL TEMPLATE (use VERBATIM if the context can't actually answer the question):
-"${REFUSALS[cls.language]}"
 
 Context from the knowledge base:
 ${contextBlock}`;
