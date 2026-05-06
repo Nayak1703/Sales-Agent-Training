@@ -11,3 +11,4 @@ export const chatRoutes = Router();
 chatRoutes.use(requireAuth());
 
 chatRoutes.post("/internal", ctrl.postChat);
+chatRoutes.delete("/internal", ctrl.clearChat);
