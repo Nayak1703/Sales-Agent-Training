@@ -12,16 +12,16 @@
 
 | Blocker | Needed for | Status |
 |---|---|---|
-| **OpenRouter API key** (covers both chat AND embeddings via `openai/text-embedding-3-small`) | embeddings, auto-generation, chat, intent | ⛔ **BLOCKING ingestion + LLM endpoints** — rotate the leaked key + see setup.md §1 |
-| Meta WhatsApp Cloud API + permanent token + "Ping me" template approval | WhatsApp bot (Day 4) | ⏳ start this week — setup.md §2 (24–48h template review) |
-| Twilio Verify OR MSG91 (optional) | real SMS OTPs (dev uses console fallback) | ⏳ optional — setup.md §3 |
+| **OpenRouter API key** (covers chat AND embeddings) | embeddings, generation, chat, intent | ✅ **resolved** — key in `.env`, smoke tested end-to-end |
+| Meta WhatsApp Cloud API + permanent token + "Ping me" template | WhatsApp bot (Day 4) | ⏳ start ASAP — setup.md §2 (24–48h template review) |
+| Twilio Verify OR MSG91 (optional) | real SMS OTPs (dev = console fallback) | ⏳ optional — setup.md §3 |
 | Qdrant Cloud cluster | prod vector store | ⏳ Day 5 — setup.md §6 |
 | AWS account | EC2 + RDS + S3 | ⏳ Day 5 — setup.md §5 |
 | Vercel account | frontend deploy | ⏳ Day 5 — setup.md §4 |
 | Sentry DSN | error tracking | ⏳ optional — setup.md §7 |
 | Domain | HTTPS + cookie sharing | ⏳ optional — setup.md §8 |
 
-> Local dev unblocked through Step 7c (CRUD UI) without any keys. Step 7d (ingestion to Qdrant) and 7e (auto-generation) need OpenAI to actually run; the code can land first.
+> **Nothing blocks Day 3 work.** The frontend wizard (Step 7b/c) doesn't need any keys to build. WhatsApp template is the next critical-path item — submit it in parallel.
 
 ---
 
@@ -39,76 +39,80 @@
 - ✅ Shared `AdminShell` with sidebar (Dashboard / Users / Modules-soon)
 - ✅ Shared `AuthProvider` so TopNav and protected pages don't re-fetch `/api/auth/me`
 
-### Step 7a — Module / Section / Question CRUD backend (Day 2, 2026-05-06)
+### Step 7a — Module / Section / Question CRUD (Day 2 morning)
 - ✅ `GET / POST / PATCH / DELETE` for modules, sections, questions (all `requireAuth("admin")`)
 - ✅ MCQ validation via Zod `superRefine` (answer must be in options; 2–8 options)
 - ✅ Module detail returns sections (ordered) + nested questions + sources
 - ✅ Smoke tested 10 flows incl. validation rejections
 
-### Step 7d (partial) — Ingestion plumbing (Day 2)
-- ✅ Qdrant client + `ensureCollection()` on boot (collection `motorola_kb`, vectors 1536 / Cosine)
-- ✅ OpenAI lazy singleton — clean 503 with setup.md pointer if key missing
-- ✅ `/health/ready` now probes postgres + redis + **qdrant**
-- ✅ Text extractors: `pdf-parse`, `mammoth` (docx), `officeparser` (pptx), `tesseract.js` (image OCR), `axios`+`cheerio` (link), passthrough (text/txt). Mime + extension detection.
-- ✅ Paragraph-aware chunker (3200 chars target, 400 overlap, word-boundary snapping on overlap tail)
+### Step 7d — File ingestion → Qdrant (Day 2 afternoon)
+- ✅ Qdrant client + `ensureCollection()` on boot (collection `motorola_kb`, 1536 dims / Cosine)
+- ✅ OpenRouter-backed OpenAI client (lazy singleton; clean 503 if key missing)
+- ✅ `/health/ready` probes postgres + redis + **qdrant**
+- ✅ Text extractors: `pdf-parse`, `mammoth` (docx), `officeparser` (pptx), `tesseract.js` (image OCR), `axios + cheerio` (link), passthrough (text/txt). Mime + extension detection.
+- ✅ Paragraph-aware chunker (3200 chars target, 400 overlap, word-boundary snapping)
+- ✅ `embedder.ts` — `openai/text-embedding-3-small` via OpenRouter, batched 96/req, Redis cache by sha256(text), retry+backoff (300/900/2700ms)
+- ✅ `vector-store.ts` — Qdrant upsert with payload `{ moduleId, productName, modelName, category, sourceId, sourceTitle, chunkIndex, text }`; `searchSimilar` with optional product/module filter; `deleteSourceVectors` for cleanup
+- ✅ `ingestion.queue.ts` — BullMQ queue + worker (concurrency 2, attempts 3, exp backoff 2s); separate Redis connection for blocking BLPOP
+- ✅ `ingestion.service.ts` — orchestrator: load → mark processing → extract → chunk → embed → upsert → mark processed (or failed)
+- ✅ Worker started in `server.ts` boot; drained on SIGTERM
+- ✅ Multer config (50MB cap, mime allow-list)
+- ✅ `POST /api/admin/modules/:id/sources/file` (multipart) + `/text` + `/link`
+- ✅ `GET /api/admin/modules/:id/sources` (status polling) + `DELETE /sources/:id`
+- ✅ **E2E smoke test:** uploaded the real Edge 70 Pro Nightography PDF → processed in <5s → 4 chunks in Qdrant with correct payload → semantic search test passes (in-KB query scores 0.49 over 0.45 gate; out-of-KB scores ~0.32, would refuse correctly)
+
+### Step 7e — AI section generator (Day 2 evening)
+- ✅ `POST /api/admin/modules/:id/generate` body: `{ instructionText? }`
+- ✅ Aggregates all processed sources' rawText + admin instruction text
+- ✅ Calls `openai/gpt-4o-mini` via OpenRouter with `response_format: json_object`
+- ✅ Validates response with strict Zod schema (3-7 sections, 1-3 quiz Qs, MCQ requires options + answer-must-match)
+- ✅ Defensive snap: near-miss MCQ answers (whitespace/case) snapped to closest option instead of rejecting the whole batch
+- ✅ Persists in a transaction (clears existing sections, replaces); Phase 2 will respect admin-edited flag
+- ✅ **E2E smoke test:** generation against the Edge 70 Pro module produced 4 well-structured sections in ~10s:
+   - [0] Understanding Nightography — 1215ch + 2 Qs
+   - [1] Key Features of Edge 70 Pro — 1089ch + 2 Qs
+   - [2] Demonstrating Camera Features — 997ch + 2 Qs
+   - [3] Handling Competitor Comparisons — 958ch + 2 Qs (this last one was a direct response to the admin's instruction to include Samsung S24/iPhone angles)
+- ✅ Quality verified: section bodies use real specs from PDF (Sony LYTIA 710, three 50MP), customer-friendly framing, realistic 4-option MCQ distractors
 
 ---
 
-## 🚧 Step 7d (rest) — File upload + BullMQ worker → Qdrant
+## 🚧 Step 7b–c — Admin module wizard UI (Day 3, 2026-05-07)
 
-**Needs OpenAI key only when running, not when building.**
-
-- ⬜ `embedder.ts` — OpenAI `text-embedding-3-small` batched (96/req), Redis cache by sha256(text), retry+backoff
-- ⬜ `vector-store.ts` — Qdrant upsert with payload `{ moduleId, productName, modelName, category, sourceId, chunkIndex, text, sourceTitle }`
-- ⬜ `ingestion.queue.ts` — BullMQ queue + worker (concurrency 2, attempts 3, exp backoff)
-- ⬜ `ingestion.service.ts` — orchestrator: load Source → extract → chunk → embed → upsert → mark `processed`
-- ⬜ Worker started in `server.ts` boot
-- ⬜ Multer config + `POST /api/admin/modules/:id/sources` (multipart) + paste-text + paste-link variants
-- ⬜ `GET /api/admin/modules/:id/sources` (for the editor to poll status)
-- ⬜ `DELETE /api/admin/sources/:id` (also removes the Qdrant points)
-- ⬜ Smoke gate: upload Edge 70 Pro PDF → ~30–50 chunks visible in Qdrant dashboard
-
-## 🚧 Step 7e — AI section generator
-
-- ⬜ `POST /api/admin/modules/:id/generate` — body: `{ instructionText? }`
-- ⬜ Service pulls all extracted text from this module's processed Sources + the instruction text
-- ⬜ Calls `gpt-4o-mini` with structured-output JSON prompt (3–7 sections, each title/body/2 quiz questions/answers)
-- ⬜ Parses + validates JSON, persists Section + Question rows in a transaction
-- ⬜ Idempotency: re-calling clears non-edited generated sections and replaces them (admin-edited flag TBD)
-
-## 🚧 Step 7b–c — Admin module wizard UI (Day 3)
+**No external blockers — pure frontend work.**
 
 - ⬜ `/admin/modules` — list with cover image, status pill, section/source counts
 - ⬜ `/admin/modules/new` — wizard: shell → upload → generate → review/edit → publish
-- ⬜ `/admin/modules/[id]` — editor: section list, section editor, quiz editor
-- ⬜ Source upload widget with status badges (pending/processing/processed/failed) — polls every 3s
-- ⬜ "✨ Generate sections" button — disabled until at least one Source is `processed`
-- ⬜ Per-section: edit title/body (markdown), edit quiz, regenerate button
+- ⬜ `/admin/modules/[id]` — editor: section list, per-section editor, quiz editor
+- ⬜ Source upload widget with status badges (pending/processing/processed/failed) — polls `GET /sources` every 3s
+- ⬜ "✨ Generate sections" button — disabled until at least one Source is `processed`; shows toast + reload on success
+- ⬜ Per-section: edit title/body (markdown), edit quiz, regenerate-this-section button (Phase 2 needs `edited` flag — for MVP, regen wipes everything)
 - ⬜ External link card with preview (favicon + scraped title) — display-only, NOT ingested in MVP
 - ⬜ Publish/unpublish toggle
+- ⬜ `/admin` Modules card un-disabled, links to `/admin/modules`
 
-## 🚧 Day 4 — Agent module reader + RAG chat + WhatsApp bot
+## 🚧 Day 4 — Agent reader + RAG chat + WhatsApp bot
 
 ### Agent reader
 - ⬜ `GET /api/user/me/modules` — assigned + progress per section
 - ⬜ `GET /api/user/modules/:id` — sections gated by progress
-- ⬜ `POST /api/user/sections/:id/attempt` — MCQ exact match + open-Q via gpt-4o-mini
+- ⬜ `POST /api/user/sections/:id/attempt` — MCQ exact match + open-Q graded by gpt-4o-mini
 - ⬜ Frontend `/agent` dashboard with module cards + progress bars
 - ⬜ Frontend `/agent/modules/[id]` reader, section gating, link previews, video iframe
 - ⬜ Quiz UI (one Q at a time, lock-next-on-fail)
 
 ### RAG chat (used by debug page + WhatsApp)
-- ⬜ `POST /api/chat/internal` — pipeline from mvp-plan.md §4.5: detect lang → rewrite → classify intent → retrieve → confidence gate → prompt by intent → LLM → self-check → log
+- ⬜ `POST /api/chat/internal` — full pipeline from mvp-plan.md §4.5: detect lang → rewrite → classify intent → retrieve → confidence gate → prompt by intent → LLM → self-check → log
 - ⬜ Refusal templates (en + hinglish)
 - ⬜ Eval JSON + `npm run eval`
 - ⬜ Admin `/admin/chat-test` debug page
 
 ### WhatsApp bot
-- ⬜ `POST /api/whatsapp/webhook` with Redis idempotency
+- ⬜ `POST /api/whatsapp/webhook` with Redis idempotency (SETNX)
 - ⬜ User lookup + account-closed guard
 - ⬜ BullMQ chat queue, returns 200 fast
-- ⬜ Worker calls RAG pipeline → sends via Graph API
-- ⬜ `POST /api/user/whatsapp/ping` sends approved template
+- ⬜ Worker calls RAG pipeline → sends via Graph API (3 retries)
+- ⬜ `POST /api/user/whatsapp/ping` sends approved template (Meta-approved by then)
 
 ## 🚧 Day 5 — Multi-language polish + deploy
 
@@ -135,19 +139,25 @@
 - Built foundations through admin user mgmt + auth.
 - 16 commits pushed to `origin/main`.
 
-### 2026-05-06 (Day 2)
-- Scope expanded: auto-generated sections via LLM (was: manual sections).
-- Step 7a done: training module/section/question CRUD (smoke tested 10 flows).
-- Step 7d (partial): qdrant + openai client config, extractors, chunker.
-- New plan locked at 5 days. setup.md created so user can self-serve account creation.
-- Blocker: awaiting OpenAI API key from user. Local-dev unblocked up to Step 7c.
-- 19 commits total on `origin/main` so far.
+### 2026-05-06 (Day 2) — backend AI brain complete
+- Scope expanded: auto-generated sections via LLM (was: manual sections only).
+- Step 7a: training module/section/question CRUD backend (smoke tested 10 flows).
+- Step 7d: full file ingestion pipeline live — Qdrant client, extractors, chunker, embedder, vector store, BullMQ queue + worker, multer, source upload routes (file / paste-text / paste-link), GET sources, DELETE sources.
+- Step 7e: AI section generator endpoint live.
+- LLM provider decision: switched to **OpenRouter** (single key covers both chat AND embeddings via `openai/text-embedding-3-small` + `openai/gpt-4o-mini`). Single bill, OpenAI-compatible API.
+- E2E smoke test against the real Edge 70 Pro Nightography PDF:
+   - Upload + ingest in <5s → 4 chunks in Qdrant
+   - Retrieval gives correct scores: in-KB 0.49 (passes 0.45 confidence gate), out-of-KB 0.32 (would refuse — exactly right)
+   - Generation produced 4 well-structured sections with quizzes in ~10s
+   - LLM picked up admin's "include Samsung/iPhone competitor angles" instruction
+- 24 commits total on `origin/main`.
+- **No active blockers** for Day 3. WhatsApp template approval (24-48h) is the next critical-path arrangement; user to submit ASAP.
 
 ### 2026-05-07 (Day 3)
-- _(to be filled)_
+- _(to be filled — frontend admin wizard)_
 
 ### 2026-05-08 (Day 4)
-- _(to be filled)_
+- _(to be filled — agent reader + RAG chat + WhatsApp)_
 
 ### 2026-05-09 (Day 5)
-- _(to be filled)_
+- _(to be filled — multi-lang + deploy)_
