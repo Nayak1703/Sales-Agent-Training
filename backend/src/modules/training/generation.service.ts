@@ -9,13 +9,17 @@ import { logger } from "../../utils/logger";
  * Schema for what the LLM is asked to return. Strict — anything that
  * doesn't pass z.parse() is treated as a bad generation, not silently
  * persisted.
+ *
+ * Question count is 4-6 per section: enough to actually test mastery
+ * across recall + application + objection-handling, without wearing the
+ * agent out.
  */
 const SectionsResponseSchema = z.object({
   sections: z
     .array(
       z.object({
         title: z.string().min(2).max(200),
-        body: z.string().min(50).max(5000),
+        body: z.string().min(50).max(8000),
         questions: z
           .array(
             z.object({
@@ -25,34 +29,53 @@ const SectionsResponseSchema = z.object({
               answer: z.string().min(1),
             }),
           )
-          .min(1)
-          .max(3),
+          .min(4)
+          .max(6),
       }),
     )
-    .min(1)
-    .max(10),
+    .min(4)
+    .max(7),
 });
 
-const SYSTEM_PROMPT = `You are a training content designer creating a course for sales agents.
+const SYSTEM_PROMPT = `You are a training content designer creating a course for sales agents on the floor.
 
-Given the source materials below, draft 3-7 training sections that an agent can learn from in 5-10 minutes.
+Build the course as a JOURNEY of 4-7 sections that takes the agent from "I don't know this product" to "I can confidently sell it and handle objections". Each section continues the story from the previous one — use transition phrasing in the body so it doesn't feel like disconnected blurbs.
 
-CRITICAL: You MUST use ONLY the information present in the source materials. Do NOT add facts, specs, or claims that are not in the sources. If the source material is short or limited, generate fewer/shorter sections — never pad with invented content.
+Default section arc (use as a guide; adapt section count and order to whatever fits the source content):
+  1. Introduction — what is this product, what makes it special, who is the target customer
+  2. Core features — the headline capabilities in plain language
+  3. Technical deep dive — specs, how it works, what the numbers mean to a customer
+  4. Selling points & demo — how to pitch on the floor, what to physically show the customer
+  5. Handling objections — common customer pushbacks ("Samsung's better", "too expensive") and the counter-pitch
+  6. Closing & recap — final talking points, what every agent should remember walking away
+
+CRITICAL grounding rule:
+You MUST use ONLY the information present in the source materials below. Do NOT invent product names, model numbers, prices, specs, claims, or features that are not in the source. If the source is sparse, write fewer or shorter sections — NEVER pad with invented content. If the source is unclear, prefer the closest paraphrase to inventing detail.
 
 Each section MUST have:
-- title: clear, short (3-8 words). Examples: "What is Nightography", "How to Demo to Customer", "Handling Camera Comparison Questions".
-- body: 200-400 words of markdown explaining what the agent should KNOW and SAY about this topic. Cover:
-  * Key features/points in plain customer-friendly language (not jargon)
-  * How to pitch / how to demo (when relevant)
-  * Objection-handling angles when relevant
-- questions: 1-2 quiz questions to verify learning. Mix MCQ (exactly 4 options, only one correct) and open-ended.
+- title: clear and journey-aware (3-8 words). Use stepped language so the order is obvious to the reader. Examples:
+    "1. Meet the Edge 70 Pro"
+    "2. The Nightography Camera"
+    "3. How to Demo on the Floor"
+    "4. Handling 'Samsung is Better'"
+    "5. Closing: What to Always Say"
+- body: 300-500 words of markdown content that an agent reads aloud-friendly. Cover:
+  * What the agent should KNOW (the facts from the source).
+  * What the agent should SAY (suggested phrasing for the customer — quoted lines are great).
+  * Where relevant, how to demo physically with the device in hand.
+  * Bridge to the next section in the closing line ("Now that you can pitch the camera, the next thing every customer asks is…").
+- questions: 4-5 quiz questions per section that test understanding (NOT trivia). Mix:
+  * 2-3 MCQs (exactly 4 options each, only one correct).
+  * 1-2 open-ended scenario questions ("A customer says X. What do you say back?").
+  Vary difficulty: at least one recall, at least one application, ideally one objection-handling.
 
-Rules:
-- Base ALL content strictly on the source materials provided. If a fact is not in the sources, do NOT include it.
-- For "mcq" type, the "answer" field MUST EXACTLY match one of the strings in "options".
-- For "open" type, "answer" is the model expected answer used to grade trainee responses with an LLM later.
-- Output STRICT JSON matching the schema. No prose before or after the JSON.
-- Sections should flow logically: intro → key features → selling points → objection handling.
+Rules for questions:
+- Base ALL questions strictly on facts present in the source materials. Don't ask about things the source doesn't cover.
+- For "mcq" type, the "answer" field MUST EXACTLY match one of the strings in "options". Distractors should be plausible (similar category, not obviously absurd).
+- For "open" type, "answer" is the model expected answer used to grade trainee responses with an LLM later. Keep it 1-3 sentences.
+- Questions must reflect what the section just taught — DO NOT introduce new facts in the question prompt that weren't in the body.
+
+Output STRICT JSON matching the schema. No prose, markdown fences, or comments before/after the JSON.
 
 Output format:
 {
@@ -62,13 +85,16 @@ Output format:
       "body": "...markdown...",
       "questions": [
         { "type": "mcq", "text": "...", "options": ["A", "B", "C", "D"], "answer": "B" },
-        { "type": "open", "text": "...", "answer": "model answer..." }
+        { "type": "mcq", "text": "...", "options": ["A", "B", "C", "D"], "answer": "A" },
+        { "type": "open", "text": "A customer says ___. What do you reply?", "answer": "Mention X, Y; redirect to Z." },
+        { "type": "open", "text": "...", "answer": "..." }
       ]
     }
   ]
 }`;
 
-const MAX_CONTEXT_CHARS = 32_000; // ~8k tokens — comfortably under gpt-4o-mini's 128k window
+const MAX_CONTEXT_CHARS = 60_000; // ~15k tokens of source — well under gpt-4o-mini's 128k window
+const MAX_OUTPUT_TOKENS = 8000; // 4-7 sections × ~500 words × 4-5 quiz Qs = ~6-7k tokens of JSON
 
 export async function generateSections(
   moduleId: string,
@@ -124,7 +150,7 @@ ${trimmedContext}`;
     model: MODELS.chat,
     response_format: { type: "json_object" },
     temperature: 0.4,
-    max_tokens: 4000,
+    max_tokens: MAX_OUTPUT_TOKENS,
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: userPrompt },
