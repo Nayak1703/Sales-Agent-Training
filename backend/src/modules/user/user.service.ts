@@ -1,7 +1,9 @@
 import { prisma } from "../../config/prisma";
 import { getOpenAI, MODELS } from "../../config/openai";
+import { env } from "../../config/env";
 import { Errors } from "../../utils/errors";
 import { logger } from "../../utils/logger";
+import { sendApprovedTemplate } from "../whatsapp/whatsapp.client";
 import type { SubmitAttemptInput } from "./user.dto";
 
 /* ---------- Module list (with progress) ---------- */
@@ -358,4 +360,47 @@ Grade the trainee's answer.`,
         ? parsed.feedback
         : "Graded.",
   };
+}
+
+/* ---------- WhatsApp ping ---------- */
+
+const PING_TEMPLATE_NAME = "motorola_ping";
+
+/**
+ * Sends an approved Meta utility template to this agent's phone, which
+ * opens the 24-hour customer-service window so the bot can have a
+ * free-form conversation. Flips whatsappOptIn=true on the User row.
+ *
+ * The template must already be approved by Meta — see setup.md §2.
+ */
+export async function pingUserOnWhatsApp(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw Errors.NotFound("User not found");
+  if (user.status === "CLOSED") throw Errors.AccountClosed();
+
+  const credsConfigured =
+    Boolean(env.WHATSAPP_PHONE_ID) && Boolean(env.WHATSAPP_TOKEN);
+
+  if (!credsConfigured) {
+    logger.info(
+      { userId, phone: user.phone, channel: "console-fallback" },
+      "📱 Ping me — no Meta creds, would have sent template",
+    );
+  } else {
+    await sendApprovedTemplate(user.phone, {
+      templateName: PING_TEMPLATE_NAME,
+      languageCode: "en",
+      bodyParams: [user.name],
+    });
+  }
+
+  // Flip the opt-in flag so admin reports show who's been pinged.
+  if (!user.whatsappOptIn) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { whatsappOptIn: true },
+    });
+  }
+
+  return { ok: true, dispatched: credsConfigured };
 }

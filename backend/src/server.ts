@@ -9,6 +9,11 @@ import {
   stopIngestionWorker,
 } from "./modules/ingestion/ingestion.queue";
 import { processSource } from "./modules/ingestion/ingestion.service";
+import {
+  startWhatsAppChatWorker,
+  stopWhatsAppChatWorker,
+} from "./modules/whatsapp/whatsapp.queue";
+import { processWhatsAppChatJob } from "./modules/whatsapp/whatsapp.service";
 
 const app = createApp();
 
@@ -26,6 +31,12 @@ async function bootTasks() {
   startIngestionWorker(async (job) => {
     await processSource(job.data.sourceId);
   });
+
+  // Start the BullMQ worker that handles inbound WhatsApp messages
+  // (RAG reply + Meta Graph send).
+  startWhatsAppChatWorker(async (job) => {
+    await processWhatsAppChatJob(job.data);
+  });
 }
 
 const server = app.listen(env.PORT, () => {
@@ -39,8 +50,11 @@ const server = app.listen(env.PORT, () => {
 const shutdown = async (signal: string) => {
   logger.info({ signal }, "shutting down");
   server.close(async () => {
-    // Drain BullMQ before disconnecting Redis so in-flight jobs finish.
-    await stopIngestionWorker();
+    // Drain BullMQ workers before disconnecting Redis so in-flight jobs finish.
+    await Promise.allSettled([
+      stopIngestionWorker(),
+      stopWhatsAppChatWorker(),
+    ]);
     await Promise.allSettled([disconnectPrisma(), disconnectRedis()]);
     process.exit(0);
   });

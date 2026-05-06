@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { BookOpen, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
+import {
+  BookOpen,
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  MessageCircle,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 
@@ -59,17 +65,20 @@ export default function AgentDashboard() {
 
   return (
     <section className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 sm:py-12">
-      <header className="mb-8 sm:mb-10">
-        <p className="text-xs font-medium uppercase tracking-wide text-moto-blue">
-          Sales Agent
-        </p>
-        <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-mute-50 sm:text-3xl">
-          Your training modules
-        </h1>
-        <p className="mt-1.5 text-sm text-mute-400">
-          Read each section, take the quiz to unlock the next. Every module is
-          built from real Motorola product material.
-        </p>
+      <header className="mb-8 flex flex-wrap items-end justify-between gap-3 sm:mb-10">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-moto-blue">
+            Sales Agent
+          </p>
+          <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-mute-50 sm:text-3xl">
+            Your training modules
+          </h1>
+          <p className="mt-1.5 max-w-xl text-sm text-mute-400">
+            Read each section, take the quiz to unlock the next. Every module is
+            built from real Motorola product material.
+          </p>
+        </div>
+        <PingMeButton />
       </header>
 
       {error ? (
@@ -94,6 +103,73 @@ export default function AgentDashboard() {
 }
 
 /* ---------- bits ---------- */
+
+/**
+ * "Ping me on WhatsApp" — opens the Meta 24-hour conversation window so
+ * the agent can ask the bot product questions during a customer interaction.
+ * Calls POST /api/user/me/whatsapp/ping which dispatches the approved
+ * `motorola_ping` template to the user's stored phone.
+ *
+ * If the backend has no Meta creds (dev), it console-fallback-logs and
+ * returns dispatched=false. We surface that to the operator clearly.
+ */
+function PingMeButton() {
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<
+    | { kind: "idle" }
+    | { kind: "sent"; dispatched: boolean }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+
+  async function ping() {
+    setBusy(true);
+    setStatus({ kind: "idle" });
+    try {
+      const { data } = await api.post<{ ok: boolean; dispatched: boolean }>(
+        "/api/user/me/whatsapp/ping",
+      );
+      setStatus({ kind: "sent", dispatched: Boolean(data.dispatched) });
+    } catch (err) {
+      setStatus({
+        kind: "error",
+        message:
+          err instanceof ApiError
+            ? err.message
+            : "Could not send the WhatsApp ping",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-2">
+      <button
+        type="button"
+        onClick={ping}
+        disabled={busy}
+        className="inline-flex h-10 items-center gap-2 rounded-full bg-emerald-400 px-5 text-sm font-semibold text-emerald-950 transition-transform hover:scale-[1.02] hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {busy ? (
+          <Loader2 size={14} className="animate-spin" />
+        ) : (
+          <MessageCircle size={14} />
+        )}
+        Ping me on WhatsApp
+      </button>
+      {status.kind === "sent" ? (
+        <p className="text-[11px] text-emerald-300">
+          {status.dispatched
+            ? "✓ Sent — open WhatsApp to chat with the bot."
+            : "✓ Logged in dev mode — Meta credentials not configured yet."}
+        </p>
+      ) : null}
+      {status.kind === "error" ? (
+        <p className="text-[11px] text-moto-batwing">{status.message}</p>
+      ) : null}
+    </div>
+  );
+}
 
 function ModuleCard({ module: m }: { module: AgentModule }) {
   const pct =

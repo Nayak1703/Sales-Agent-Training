@@ -14,6 +14,7 @@ import { usersRoutes } from "./modules/users/users.routes";
 import { trainingRoutes } from "./modules/training/training.routes";
 import { userRoutes } from "./modules/user/user.routes";
 import { chatRoutes } from "./modules/chat/chat.routes";
+import { whatsappRoutes } from "./modules/whatsapp/whatsapp.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -83,6 +84,7 @@ export function createApp(): Express {
   app.use("/api/admin", trainingRoutes); // /modules, /sections, /questions
   app.use("/api/user", userRoutes); // /me/modules, /modules/:id, /sections/:id/attempt
   app.use("/api/chat", chatRoutes); // /internal — RAG pipeline
+  app.use("/api/whatsapp", whatsappRoutes); // /webhook — public, Meta-facing
 
   app.use(notFoundHandler);
   app.use(errorHandler);

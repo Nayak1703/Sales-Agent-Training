@@ -52,3 +52,17 @@ export async function attemptSection(
     next(err);
   }
 }
+
+export async function pingMe(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const userId = requireUserId(req);
+    const result = await svc.pingUserOnWhatsApp(userId);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}

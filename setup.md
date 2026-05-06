@@ -85,11 +85,29 @@
 
 ### 6. ngrok — expose webhook for WhatsApp during demo
 
+The backend's WhatsApp webhook is at `POST /api/whatsapp/webhook`. Meta needs a public HTTPS URL — ngrok forwards their requests into your local backend.
+
 - [ ] 1. Install ngrok: https://ngrok.com/download
-- [ ] 2. Sign up for free account, copy auth token
-- [ ] 3. `ngrok config add-authtoken <your-token>`
-- [ ] 4. When ready: `ngrok http 4000` → copy the HTTPS URL
-- [ ] 5. Set webhook URL in Meta dashboard: `https://<ngrok-url>/api/whatsapp/webhook`
+- [ ] 2. Sign up for free account at https://dashboard.ngrok.com → copy your auth token
+- [ ] 3. `ngrok config add-authtoken <your-token>` (one-time)
+- [ ] 4. **Right before the demo:** open a new terminal and run
+       ```
+       ngrok http 4000
+       ```
+       This prints a forwarding URL like `https://abc123.ngrok-free.app`.
+- [ ] 5. Go to your Meta app dashboard → WhatsApp → Configuration →
+        **Edit webhook**:
+        - Callback URL: `https://<your-ngrok-url>/api/whatsapp/webhook`
+        - Verify token: paste the same value you set as `WHATSAPP_VERIFY_TOKEN` in `backend/.env`
+        - Click **Verify and save** → Meta will hit your webhook with a GET
+          and your backend will echo the challenge → success.
+- [ ] 6. Subscribe to the **`messages`** webhook field (in the same page).
+- [ ] 7. From the Meta API tester, send "hi" to your test number → backend logs
+        should show the inbound message → bot replies via Graph API.
+
+> **Heads up:** ngrok's free URL changes every time you run it. Update the Meta
+> webhook URL whenever you restart ngrok during the demo prep, but typically
+> you start ngrok once and leave it running through the demo.
 
 ### 7. Twilio Verify (OPTIONAL — only for real SMS OTP)
 
