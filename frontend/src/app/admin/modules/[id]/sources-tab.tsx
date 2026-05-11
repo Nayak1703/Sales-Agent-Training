@@ -34,6 +34,11 @@ export function SourcesTab({ moduleId, onMutated }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Track current sources for transition detection inside the polling callback
+  // without putting `sources` in `refresh`'s dep array (which would loop).
+  const sourcesRef = useRef<Source[]>([]);
+  sourcesRef.current = sources;
+
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       try {
@@ -41,7 +46,19 @@ export function SourcesTab({ moduleId, onMutated }: Props) {
           `/api/admin/modules/${moduleId}/sources`,
           { signal },
         );
-        setSources(data.items);
+        const next = data.items;
+        // If anything just transitioned from in-flight → terminal, tell the
+        // parent so SectionsTab sees the updated processed-source count.
+        const transitioned = next.some((n) => {
+          const before = sourcesRef.current.find((p) => p.id === n.id);
+          return (
+            before &&
+            (before.status === "pending" || before.status === "processing") &&
+            (n.status === "processed" || n.status === "failed")
+          );
+        });
+        setSources(next);
+        if (transitioned) void onMutated?.();
       } catch (err) {
         if (signal?.aborted) return;
         setError(err instanceof ApiError ? err.message : "Failed to load sources");
@@ -49,7 +66,7 @@ export function SourcesTab({ moduleId, onMutated }: Props) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [moduleId],
+    [moduleId, onMutated],
   );
 
   useEffect(() => {

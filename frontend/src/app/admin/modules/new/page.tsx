@@ -182,7 +182,7 @@ export default function NewModulePage() {
             {submitting ? (
               <Loader2 size={16} className="animate-spin" />
             ) : (
-              "Create &amp; continue"
+              "Create & continue"
             )}
           </button>
         </div>
