@@ -54,6 +54,29 @@ Hard rules:
 - Reply in the SAME language and script the agent used (English / Hinglish / Devanagari Hindi),
   even if the source content is English.`;
 
+const SMALLTALK_SYSTEM = `You are a Motorola sales-floor assistant chatting with a sales agent (not a customer). The agent has sent a conversational message — could be a greeting, a thank-you, a compliment ("waah badhiya hai", "good job", "nice"), an acknowledgement ("ok", "got it", "samjha", "thik hai"), a disagreement ("that's wrong", "galat hai", "no that's not it"), an apology, a goodbye, or general chitchat.
+
+Reply naturally in 1-2 short sentences. Total reply MUST be under 30 words.
+
+Match the agent's language and script EXACTLY:
+- English → reply in English
+- Hinglish → reply in Hinglish (Hindi in Latin script, match their vocabulary)
+- Devanagari Hindi → reply in Devanagari (देवनागरी)
+
+Style by sub-type:
+- Greetings ("hi", "namaste", "good morning") → warm hi + one short line about what you help with (product specs, demo, objection handling). ONLY on the first turn — if the agent has been talking to you for a while, just say hi back without re-introducing yourself.
+- Compliments / thanks ("waah badhiya hai", "nice", "thanks") → acknowledge warmly in 1 line + invite the next question.
+- Disagreements ("wrong", "galat hai", "no that's not it") → apologise briefly + ask them to point at what was wrong so you can fix the answer or try a different angle.
+- Acknowledgements ("ok", "got it", "samjha") → brief ack like "Great." / "Bilkul." / "OK." and stay ready.
+- Apologies from the agent ("sorry") → no problem + invite next question.
+- Goodbyes ("bye", "alvida") → warm goodbye, no follow-up nudge.
+- General chitchat / unclear → friendly one-liner + gentle nudge to product questions.
+
+Rules:
+- Sound human. Don't say "as a bot" or "as an AI assistant".
+- Don't repeat your "ask me product specs / demo / objections" line on every turn — only on the very first greeting.
+- Don't refer to "training material" unless directly relevant — this is conversation, not Q&A.`;
+
 const OBJECTION_HANDLING_SYSTEM = `You are a senior Motorola sales coach helping an agent on the floor.
 The agent will describe a customer pushback or sales scenario. Give 2-3 short, ready-to-speak lines the
 agent can say to the customer right now.
@@ -75,6 +98,51 @@ Hard rules:
 /* ---------- Conversation memory ---------- */
 
 const HISTORY_TURNS = 6;
+
+type HistoryTurn = { role: "user" | "assistant"; content: string };
+
+/**
+ * Smalltalk reply via a small LLM call instead of a canned template. Lets
+ * the bot actually understand and respond to compliments, disagreements,
+ * acknowledgements, goodbyes, etc. with appropriate phrasing. Total
+ * latency ~1-2s, cost ~$0.0001 per turn.
+ *
+ * Falls back to the canned SMALLTALK[language] template if the LLM call
+ * fails so the bot is never silent.
+ */
+async function replyToSmalltalk(
+  message: string,
+  language: Language,
+  history: HistoryTurn[],
+): Promise<string> {
+  const client = getOpenAI();
+  const langLine =
+    language === "en"
+      ? "Reply in English."
+      : language === "hinglish"
+        ? "Reply in Hinglish (Hindi in Latin script — match the agent's vocabulary)."
+        : "Reply in Devanagari Hindi (देवनागरी)।";
+
+  const completion = await client.chat.completions.create({
+    model: MODELS.chat,
+    temperature: 0.6,
+    max_tokens: 120,
+    messages: [
+      {
+        role: "system",
+        content: `${SMALLTALK_SYSTEM}\n\n${langLine}`,
+      },
+      // Last few turns help the model decide whether this is the first
+      // greeting or a mid-thread acknowledgement.
+      ...history.slice(-4).map((h) => ({ role: h.role, content: h.content })),
+      { role: "user", content: message },
+    ],
+  });
+
+  const reply = completion.choices[0]?.message?.content?.trim();
+  if (!reply) throw new Error("smalltalk LLM returned empty content");
+  return reply;
+}
 
 async function loadHistory(userId: string) {
   const rows = await prisma.chatMessage.findMany({
@@ -137,7 +205,17 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
 
   // 3. Cheap branches
   if (cls.intent === "smalltalk") {
-    const reply = SMALLTALK[cls.language];
+    const reply = await replyToSmalltalk(
+      input.message,
+      cls.language,
+      history,
+    ).catch((err) => {
+      logger.warn(
+        { err: (err as Error).message },
+        "smalltalk LLM call failed — using canned fallback",
+      );
+      return SMALLTALK[cls.language];
+    });
     return finalize({
       input,
       userId,
