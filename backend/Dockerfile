@@ -1,6 +1,9 @@
 # --- Build stage -----------------------------------------------------
 FROM node:20-alpine AS builder
 
+# openssl is required by the Prisma schema engine binary on Alpine.
+RUN apk add --no-cache openssl
+
 WORKDIR /app
 
 # Install ALL deps (incl. devDeps) so we can compile TypeScript + run prisma generate.
@@ -18,6 +21,9 @@ RUN npm run build
 
 # --- Runtime stage ---------------------------------------------------
 FROM node:20-alpine AS runtime
+
+# Same openssl requirement at runtime: prisma migrate deploy runs the engine.
+RUN apk add --no-cache openssl
 
 WORKDIR /app
 
