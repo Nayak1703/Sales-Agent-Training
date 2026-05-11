@@ -195,15 +195,19 @@ async function replyToCapabilities(language: Language): Promise<string> {
     return "I don't have any product training loaded yet. Ask an admin to add a module first.";
   }
 
-  const bullets = modules.map((m) => `• ${m.title}`).join("\n");
+  // Use real markdown list syntax (`- `) with a blank line before, so the
+  // frontend's ReactMarkdown renderer turns it into a proper <ul>. A leading
+  // "•" is just a unicode char to the renderer and would collapse the items
+  // into a single paragraph.
+  const bullets = modules.map((m) => `- ${m.title}`).join("\n");
 
   if (language === "deva-hindi") {
-    return `मैं इन Motorola modules के बारे में बता सकता हूँ:\n${bullets}\n\nइनमें से किसी के भी features, specs, demos, या customer objections के बारे में पूछो।`;
+    return `मैं इन Motorola modules के बारे में बता सकता हूँ:\n\n${bullets}\n\nइनमें से किसी के भी features, specs, demos, या customer objections के बारे में पूछो।`;
   }
   if (language === "hinglish") {
-    return `Main in Motorola modules ke baare mein bata sakta hoon:\n${bullets}\n\nInme se kisi ke bhi features, specs, demos, ya customer objections ke baare mein poochho.`;
+    return `Main in Motorola modules ke baare mein bata sakta hoon:\n\n${bullets}\n\nInme se kisi ke bhi features, specs, demos, ya customer objections ke baare mein poochho.`;
   }
-  return `I can help with these Motorola modules:\n${bullets}\n\nAsk me about any of them — features, specs, demos, or how to handle customer objections.`;
+  return `I can help with these Motorola modules:\n\n${bullets}\n\nAsk me about any of them — features, specs, demos, or how to handle customer objections.`;
 }
 
 async function loadHistory(userId: string) {

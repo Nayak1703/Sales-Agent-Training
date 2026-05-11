@@ -32,7 +32,14 @@ Reply with STRICT JSON:
 
 Intent rules:
 - product_info  : questions about product features, specs, comparisons, how-to-demo, pricing.
-                  Examples: "battery kitni hai?", "tell me about the camera", "ye model ke baare mein batao", "specs"
+                  This INCLUDES comparison requests across multiple products even when the
+                  agent refers to them collectively ("compare all these", "all of them",
+                  "in en sabhi mein", "these products") — that's still asking about
+                  features/specs, not asking what modules exist.
+                  Examples: "battery kitni hai?", "tell me about the camera",
+                  "ye model ke baare mein batao", "specs", "compare all phones on price
+                  battery camera", "give me a comparison table of these products",
+                  "in en sabhi mein konsa best hai".
 - objection_handling : the agent describes customer pushback / a sales scenario and wants help replying.
                   Examples: "client bol raha hai usse pasand nahi aaya", "customer says it's expensive",
                   "wo Samsung dikha raha hai", "customer wants a discount"
@@ -53,6 +60,10 @@ Intent rules:
                   sakte ho", "list the modules you have", "what's in your knowledge base".
                   Distinguish from smalltalk: "what can you do" is smalltalk (identity); "which
                   products do you cover" is capabilities (scope).
+                  Distinguish from product_info: any request to COMPARE / RANK / describe FEATURES
+                  of products — even when phrased as "of all these" or "of all products you have" —
+                  is product_info, not capabilities. Capabilities answers the question "what's in
+                  the list"; product_info answers "tell me about / compare items from the list".
 - unknown       : off-topic, vague, or unrelated to product training (e.g. "what is the price of iPhone?",
                   "tell me a joke", "weather kaisa hai")
 
