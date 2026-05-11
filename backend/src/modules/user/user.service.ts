@@ -321,6 +321,19 @@ async function gradeOpenAnswer(
   expectedAnswer: string,
   submittedAnswer: string,
 ): Promise<{ correct: boolean; feedback: string }> {
+  // Belt-and-braces: if the trainee's answer covers ≥80% of the meaningful
+  // tokens in the expected answer, skip the LLM and auto-pass. Cheap, fast,
+  // and immune to grader hallucinations like "your fact is wrong because my
+  // priors disagree". Conservative threshold so genuinely thin answers still
+  // fall through to the LLM for nuanced grading.
+  const overlap = tokenOverlap(expectedAnswer, submittedAnswer);
+  if (overlap >= 0.8) {
+    return {
+      correct: true,
+      feedback: "Spot on — matches the expected answer.",
+    };
+  }
+
   const client = getOpenAI();
   const completion = await client.chat.completions.create({
     model: MODELS.chat,
@@ -332,20 +345,32 @@ async function gradeOpenAnswer(
         role: "system",
         content: `You grade open-ended answers from sales-training trainees.
 
+The "Expected answer" provided to you is the ONLY source of truth. It comes from the
+training material this trainee was given and supersedes any conflicting facts from your
+own knowledge. If the Expected answer says "X is the case" and you happen to believe X
+is wrong, the trainee is still correct when they say X. NEVER override the Expected
+answer with your own priors — the trainee is being graded on whether they learned THIS
+material, not whether the material matches your training data.
+
 Reply with STRICT JSON: {"correct": boolean, "feedback": "one short sentence"}.
 
 Grading rules:
-- Be LENIENT on phrasing — if the trainee's answer captures the key point of the expected answer, count it correct even if worded differently.
-- Be STRICT on factual accuracy — if they got a number, name, or fact wrong, it's incorrect.
-- Feedback: 1 short sentence. If correct, briefly affirm. If incorrect, point at what's missing or wrong, but keep it kind.`,
+- Be LENIENT on phrasing — if the trainee's answer captures the key point of the Expected
+  answer, count it correct even if worded differently.
+- Be STRICT on factual accuracy AGAINST the Expected answer — if they misquote a number,
+  name, or fact that appears in the Expected answer, mark incorrect.
+- If the trainee's answer matches the Expected answer's facts (numbers, names, claims),
+  it is CORRECT. Do not invent a discrepancy by appealing to outside knowledge.
+- Feedback: 1 short sentence. If correct, briefly affirm. If incorrect, point at what in
+  the Expected answer they missed or contradicted (not your own priors), but keep it kind.`,
       },
       {
         role: "user",
         content: `Question: ${questionText}
-Expected answer (model): ${expectedAnswer}
+Expected answer (source of truth): ${expectedAnswer}
 Trainee's answer: ${submittedAnswer}
 
-Grade the trainee's answer.`,
+Grade the trainee's answer against the Expected answer ONLY.`,
       },
     ],
   });
@@ -360,6 +385,39 @@ Grade the trainee's answer.`,
         ? parsed.feedback
         : "Graded.",
   };
+}
+
+/** Common English stopwords + filler that contribute no meaning to overlap. */
+const STOPWORDS = new Set([
+  "the", "and", "for", "but", "with", "that", "this", "from", "are", "was",
+  "were", "have", "has", "had", "you", "your", "our", "their", "its", "his",
+  "her", "they", "them", "into", "onto", "over", "under", "about", "than",
+  "then", "also", "any", "all", "not", "off", "out", "via", "per",
+]);
+
+/**
+ * Fraction of expected-answer content words that appear in submitted. 1.0 means
+ * trainee covered every meaningful token; 0 means none. Punctuation stripped,
+ * lowercased, short tokens (< 3 chars) and stopwords ignored so trivial filler
+ * doesn't inflate the score.
+ */
+function tokenOverlap(expected: string, submitted: string): number {
+  const e = tokenize(expected);
+  if (e.size === 0) return 0;
+  const s = tokenize(submitted);
+  let hits = 0;
+  for (const t of e) if (s.has(t)) hits++;
+  return hits / e.size;
+}
+
+function tokenize(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^\w\s]/g, " ")
+      .split(/\s+/)
+      .filter((t) => t.length >= 3 && !STOPWORDS.has(t)),
+  );
 }
 
 /* ---------- WhatsApp ping ---------- */
