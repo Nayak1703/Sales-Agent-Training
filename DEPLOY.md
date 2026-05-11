@@ -13,7 +13,7 @@ Plan: **frontend on Vercel**, **backend on AWS** (EC2 + RDS + ElastiCache + S3),
 Open a text file on your laptop called `deploy-notes.txt`. You'll paste secrets and URLs into it as you go. **Don't lose this file.**
 
 You need:
-1. **A domain name** (e.g. `motorola-sales.example.com`). You'll create two subdomains under it: `app.` (frontend) and `api.` (backend). Buy from Route53, GoDaddy, Namecheap — anywhere.
+1. **A domain name.** This guide uses `schbanglabs.com` (you already own it). Two subdomains will be created: `motorola-app.schbanglabs.com` (frontend) and `motorola-api.schbanglabs.com` (backend). DNS records get added at whatever provider hosts schbanglabs.com — you'll do this when the guide tells you (steps A15 and B3).
 2. **OpenRouter API key** — sign up at https://openrouter.ai → Keys → Create. Starts with `sk-or-v1-...`. Paste into `deploy-notes.txt` as `OPENROUTER_API_KEY=...`.
 3. **AWS account** with billing enabled (you said yes).
 4. **Vercel account** with billing enabled (you said yes).
@@ -291,8 +291,8 @@ Paste this — **replacing the placeholders with values from your `deploy-notes.
 NODE_ENV=production
 PORT=4000
 
-FRONTEND_ORIGIN=https://app.motorola-sales.example.com
-COOKIE_DOMAIN=.motorola-sales.example.com
+FRONTEND_ORIGIN=https://motorola-app.schbanglabs.com
+COOKIE_DOMAIN=.schbanglabs.com
 
 DATABASE_URL=postgresql://motoadmin:DB_PASSWORD@motorola-db.xyz123.ap-south-1.rds.amazonaws.com:5432/motorola
 
@@ -371,7 +371,7 @@ Go to your domain registrar (or Route 53). Add an **A record**:
 
 Wait 2-5 min, then test from your laptop:
 ```bash
-ping api.motorola-sales.example.com
+ping motorola-api.schbanglabs.com
 ```
 The IP that responds should be your EC2 IP.
 
@@ -387,7 +387,7 @@ Paste (replace the domain):
 ```nginx
 server {
     listen 80;
-    server_name api.motorola-sales.example.com;
+    server_name motorola-api.schbanglabs.com;
     client_max_body_size 50M;
 
     location / {
@@ -413,7 +413,7 @@ sudo systemctl reload nginx
 
 Test from your laptop:
 ```bash
-curl http://api.motorola-sales.example.com/health
+curl http://motorola-api.schbanglabs.com/health
 ```
 
 ### A17. Add HTTPS with Let's Encrypt
@@ -421,7 +421,7 @@ curl http://api.motorola-sales.example.com/health
 On EC2:
 ```bash
 sudo apt-get install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d api.motorola-sales.example.com
+sudo certbot --nginx -d motorola-api.schbanglabs.com
 ```
 
 When asked:
@@ -432,7 +432,7 @@ When asked:
 
 Verify:
 ```bash
-curl https://api.motorola-sales.example.com/health
+curl https://motorola-api.schbanglabs.com/health
 ```
 
 Should return the same JSON over HTTPS. **Backend is live.**
@@ -455,7 +455,7 @@ GitHub: `Schbang-Labs/motorola-sales-training` — main branch.
    - **Build and Output Settings:** leave defaults.
 3. **Environment Variables** — click **Add**:
    - Name: `NEXT_PUBLIC_API_BASE_URL`
-   - Value: `https://api.motorola-sales.example.com`
+   - Value: `https://motorola-api.schbanglabs.com`
    - Apply to: Production, Preview, Development (all three).
 4. Click **Deploy**.
 
@@ -466,7 +466,7 @@ Click **Continue to Dashboard**.
 ### B3. Add the custom domain
 
 1. Inside the project → **Settings** → **Domains**.
-2. Type `app.motorola-sales.example.com` → **Add**.
+2. Type `motorola-app.schbanglabs.com` → **Add**.
 3. Vercel shows a CNAME record (something like `cname.vercel-dns.com`). Copy it.
 4. Go to your DNS provider → add a **CNAME record**:
    - Name: `app`
@@ -476,11 +476,11 @@ Click **Continue to Dashboard**.
 
 ### B4. Verify
 
-Open `https://app.motorola-sales.example.com` in your browser. You should see the landing page. **Don't try logging in yet** — backend CORS still needs the real frontend URL.
+Open `https://motorola-app.schbanglabs.com` in your browser. You should see the landing page. **Don't try logging in yet** — backend CORS still needs the real frontend URL.
 
 ### B5. Fix backend CORS
 
-The backend `.env` currently has `FRONTEND_ORIGIN=https://app.motorola-sales.example.com` — if you used a different domain, fix it now:
+The backend `.env` currently has `FRONTEND_ORIGIN=https://motorola-app.schbanglabs.com` — if you used a different domain, fix it now:
 
 ```bash
 ssh -i /c/Users/you/.ssh/motorola-key.pem ubuntu@<EC2_IP>
@@ -490,7 +490,7 @@ nano /home/ubuntu/motorola-sales-training/backend/.env
 pm2 restart motorola-api
 ```
 
-`COOKIE_DOMAIN=.motorola-sales.example.com` lets the login cookie work across both subdomains — required for login to stick.
+`COOKIE_DOMAIN=.schbanglabs.com` lets the login cookie work across both subdomains — required for login to stick.
 
 ### B6. (Optional) Lock down preview deployments
 
@@ -500,7 +500,7 @@ Vercel project → **Settings** → **Deployment Protection** → enable **Verce
 
 # Part C — Verify the full deploy
 
-1. Open `https://app.motorola-sales.example.com` → click **Sign in**.
+1. Open `https://motorola-app.schbanglabs.com` → click **Sign in**.
 2. Email: the `ADMIN_SEED_EMAIL` from `.env`. Password: `ADMIN_SEED_PASSWORD`.
 3. After login → **Admin → Modules** → click **Upload a PDF**. Pick a small Motorola product PDF.
 4. Wait 30-60 sec — ingestion runs.
@@ -719,13 +719,13 @@ Drop to ~₹6k by using single-AZ RDS + no Redis replica if HA isn't critical.
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | **CORS error in browser console** | `FRONTEND_ORIGIN` ≠ Vercel URL | Edit `.env`, exact match (https, no trailing slash), `pm2 restart motorola-api` |
-| **Login works, page reload kicks you out** | Cookie not shared across subdomains | Set `COOKIE_DOMAIN=.motorola-sales.example.com` (note the leading dot), restart API |
+| **Login works, page reload kicks you out** | Cookie not shared across subdomains | Set `COOKIE_DOMAIN=.schbanglabs.com` (note the leading dot), restart API |
 | **`prisma migrate deploy` → "can't reach database"** | SG missing self-referencing Postgres rule | A2 step 8 — re-check the SG has a Postgres 5432 rule with source = the SG itself |
 | **Ingestion times out, frontend shows 502** | nginx default timeout too short, or EC2 too small | `proxy_read_timeout 120s;` (already in A16), or upgrade EC2 to t3.large |
 | **S3 "Access Denied" on upload** | Instance profile not attached, or policy missing | A8 step 8 — confirm `motorola-ec2-role` is attached. A6 — policy needs BOTH bucket ARN and `bucket/*` ARN |
 | **Qdrant "collection not found"** | E4 didn't run, or wrong `QDRANT_COLLECTION` | First fresh ingestion auto-creates it. If migrating, do E4 Option A or B first. |
 | **WhatsApp webhook → 403** | Verify token mismatch | Meta dashboard → callback URL: `https://api.../api/whatsapp/webhook`, token must equal `WHATSAPP_VERIFY_TOKEN` in `.env` |
-| **`certbot --nginx` fails** | DNS A record not propagated yet | Wait 5 min, `ping api.motorola-sales.example.com`, IP must match EC2 |
+| **`certbot --nginx` fails** | DNS A record not propagated yet | Wait 5 min, `ping motorola-api.schbanglabs.com`, IP must match EC2 |
 | **SSH "Permission denied (publickey)"** | Wrong username or chmod | User is `ubuntu` (not `ec2-user`). `chmod 400 motorola-key.pem`. |
 | **EC2 ran out of disk during npm install** | 20 GB too small | Stop EC2 → EBS Volume → Modify → bump to 40 GB → Reboot |
 | **pm2 keeps restarting the API** | App crashes on boot — usually bad `.env` | `pm2 logs motorola-api --err` to see the error |
