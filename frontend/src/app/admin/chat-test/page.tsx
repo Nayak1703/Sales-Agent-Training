@@ -44,10 +44,12 @@ export default function ChatTestPage() {
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Restore from sessionStorage so a refresh doesn't lose the test thread.
+  // Restore from localStorage so refreshes AND tab-closes don't lose the
+  // thread. Chat persists indefinitely until the operator clicks Clear,
+  // which wipes both UI state and the backend's ChatMessage rows.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       try {
         setTurns(JSON.parse(raw));
@@ -59,7 +61,7 @@ export default function ChatTestPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
   }, [turns]);
 
   // Autoscroll to the latest message.
@@ -109,7 +111,7 @@ export default function ChatTestPage() {
   async function clear() {
     setTurns([]);
     setError(null);
-    sessionStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_KEY);
     // Wipe server-side history too, otherwise the next message inherits
     // the prior turns we just visually cleared and the bot keeps "remembering".
     try {

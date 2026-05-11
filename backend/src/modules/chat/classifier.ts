@@ -40,12 +40,28 @@ Intent rules:
 - unknown       : off-topic, vague, or unrelated to product training (e.g. "what is the price of iPhone?",
                   "tell me a joke", "weather kaisa hai")
 
-Language detection:
-- "en"        : pure English
-- "hinglish"  : Hindi written in Latin script ("kitna hai", "kya hai", "batao", "client bol raha hai")
-- "deva-hindi": Hindi written in Devanagari script ("क्या है", "बताइए")
+Language detection — be STRICT:
 
-If unsure between hinglish and en, lean hinglish ONLY if there are clear Hindi words in Latin script.
+- "en"        : pure English. Default to this unless you see real Hindi.
+                  Brand names (Motorola, Samsung, iPhone, Edge 70 Pro), product nicknames
+                  (moto, razr) and English-Indian phrasing are STILL English.
+                  Examples: "tell me about the camera", "can you tell me about
+                  motorola edge 70", "does it support 4k recording" — ALL "en".
+
+- "hinglish"  : message contains at least one clear Hindi/Urdu word written in
+                  Latin script. Markers include (case-insensitive):
+                  hai, hain, ho, hoga, kya, kyun, kaise, kitna, kaisi, kaha, nahi, nahin,
+                  batao, bata, bol, raha, rahi, kar, karta, karte, karna, mein, par,
+                  ka, ki, ke, ko, se, tak, abhi, kuch, sab, lekin, magar, agar, jab,
+                  bhi, hi, bhai, yaar, client, customer (only if used in a Hindi sentence
+                  structure), poochiye, samjhao, dekho.
+                  Examples: "battery kitni hai", "ye model batao", "client bol raha hai".
+
+- "deva-hindi": Devanagari script present ("क्या", "बताइए", "मोटोरोला").
+
+If a message contains the brand "Motorola" or product nicknames but ZERO of the Hindi marker
+words above, it is "en". A message is hinglish only if BOTH (a) Latin script and (b) at least
+one Hindi marker word are present.
 
 For standaloneQuery: rewrite the question into a self-contained search query the embedding retriever can
 find without prior context. Apply ALL of these enrichments:
@@ -117,18 +133,74 @@ export async function classify(
       productHint: null,
     };
   }
-  return result.data;
+
+  // Sanity check the LLM's language call. The model has a tendency to mis-flag
+  // pure-English messages with a brand name ("tell me about Motorola Edge 70
+  // Pro") as Hinglish. We override if the message contains zero actual Hindi
+  // marker words.
+  const language = reconcileLanguage(message, result.data.language);
+  return { ...result.data, language };
+}
+
+/* ---------- language reconciliation ---------- */
+
+// Hindi/Urdu Latin-script markers — non-exhaustive but enough to catch the
+// common cases. We're not trying to be linguistically perfect; we just want
+// to stop the LLM from labelling pure English as Hinglish.
+const HINGLISH_MARKER = new RegExp(
+  String.raw`\b(` +
+    [
+      "hai", "hain", "ho", "hoga", "hoti", "hota", "hote",
+      "kya", "kyun", "kyon", "kaise", "kaisa", "kaisi", "kahan", "kaha", "kitna", "kitni", "kitne",
+      "nahi", "nahin", "nai",
+      "bata", "batao", "batana", "batayein",
+      "bol", "bolo", "bolna", "bolta", "bolti",
+      "kar", "karta", "karti", "karte", "karna", "kiya", "karega", "karoge",
+      "raha", "rahi", "rahe", "rakh", "rakha",
+      "mein", "pe", "par",
+      "ka", "ki", "ke", "ko", "se", "tak", "tha", "thi", "the",
+      "abhi", "kuch", "sab", "lekin", "magar", "agar", "jab", "tab", "phir",
+      "bhi", "yaar", "bhai", "bhaiya", "didi", "ji",
+      "poochiye", "puchho", "samjhao", "samjho", "dekho", "dekha", "dekhi",
+      "wala", "wali", "wale",
+      "isse", "usse", "uska", "iska", "yeh", "ye", "voh", "vo", "main", "tum", "aap",
+      "namaste",
+    ].join("|") +
+    String.raw`)\b`,
+  "i",
+);
+
+const DEVANAGARI = /[ऀ-ॿ]/;
+
+function hasHinglishMarker(text: string): boolean {
+  return HINGLISH_MARKER.test(text);
+}
+
+/**
+ * If the LLM said "hinglish" but the user's message has zero Hindi marker
+ * words, override to "en". Same for "deva-hindi" without Devanagari chars.
+ * This stops the model from triggering Hinglish replies on pure English
+ * questions that happen to mention "Motorola" or "moto".
+ */
+function reconcileLanguage(
+  message: string,
+  llmGuess: Language,
+): Language {
+  if (llmGuess === "deva-hindi") {
+    return DEVANAGARI.test(message) ? "deva-hindi" : "en";
+  }
+  if (llmGuess === "hinglish") {
+    return hasHinglishMarker(message) ? "hinglish" : "en";
+  }
+  // llmGuess === "en"
+  if (DEVANAGARI.test(message)) return "deva-hindi";
+  if (hasHinglishMarker(message)) return "hinglish";
+  return "en";
 }
 
 /** Cheap regex-based language fallback if the LLM returns something we can't parse. */
 function detectLanguageFallback(text: string): Language {
-  // Devanagari Unicode block U+0900..U+097F
-  if (/[ऀ-ॿ]/.test(text)) return "deva-hindi";
-  // Common Hinglish word markers
-  if (
-    /\b(hai|kya|kyun|kaisa|kitna|nahi|nahin|bata|batao|client|bhai)\b/i.test(text)
-  ) {
-    return "hinglish";
-  }
+  if (DEVANAGARI.test(text)) return "deva-hindi";
+  if (hasHinglishMarker(text)) return "hinglish";
   return "en";
 }
