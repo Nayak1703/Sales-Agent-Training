@@ -87,8 +87,8 @@ The SSH rule says "only my office can SSH in" — that's correct. If your home I
 
 ### A3. Create the Postgres database (RDS)
 
-1. Search bar → **RDS** → left sidebar → **Databases** → orange **Create database**.
-2. **Choose a database creation method:** Standard create.
+1. Search bar → **RDS** (or "Aurora and RDS") → left sidebar → **Databases** → orange **Create database** dropdown.
+2. From the dropdown, choose **Full configuration**. (AWS recently split the button into three options: *Express configuration* is too opinionated and skips fields we need; *Restore from S3* is for migrating an existing DB; **Full configuration** = the old "Standard create".)
 3. **Engine options:** PostgreSQL.
 4. **Engine version:** PostgreSQL 16 (any 16.x is fine).
 5. **Templates:** **Production**.
