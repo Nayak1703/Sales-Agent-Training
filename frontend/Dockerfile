@@ -9,6 +9,13 @@ RUN npm ci
 # --- Build stage -----------------------------------------------------
 FROM node:20-alpine AS builder
 
+# NEXT_PUBLIC_* env vars are inlined into the JS bundle at build time
+# (not read at runtime). Pass via --build-arg from Dokploy's "Build args"
+# field. Keep this list in sync with whatever the frontend reads via
+# process.env.NEXT_PUBLIC_*.
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
