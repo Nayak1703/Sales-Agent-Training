@@ -1,0 +1,21 @@
+#!/bin/sh
+# Aborts `git push` if either backend or frontend fails to build.
+# Activate once per clone with:
+#   git config core.hooksPath .githooks
+
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+
+echo ""
+echo "==> pre-push: building backend (tsc)"
+cd "$REPO_ROOT/backend"
+npm run build
+
+echo ""
+echo "==> pre-push: building frontend (next build)"
+cd "$REPO_ROOT/frontend"
+npm run build
+
+echo ""
+echo "==> pre-push: both builds passed — pushing"
