@@ -1,153 +1,272 @@
-# Deploy Guide — Paid AWS + Vercel
+# Deploy Guide — Step by Step for First-Timers
 
-You already have paid AWS and Vercel accounts. This guide skips signups and free-tier caveats and goes straight to the steps. Frontend → **Vercel**. Backend → **AWS** (EC2 + RDS + ElastiCache + S3). Vector DB → **Qdrant Cloud** (separate provider — easier than self-hosting on EC2).
+This is a click-by-click walkthrough. You only have accounts; this guide tells you which buttons to press and what to type in every field.
 
-Read top-to-bottom once before doing anything. Pick a region and stick to it (this guide assumes `ap-south-1`, swap as needed).
+Plan: **frontend on Vercel**, **backend on AWS** (EC2 + RDS + ElastiCache + S3), **vector DB on Qdrant Cloud**.
 
----
-
-## What you're deploying
-
-```
-┌──────────────────────┐         ┌────────────────────────────────┐
-│   Vercel             │         │   AWS (ap-south-1, one VPC)    │
-│   Next.js frontend   │  HTTPS  │   EC2  (Node API + worker)     │
-│   custom domain      │ ──────► │     ├─► RDS Postgres 16        │
-│   auto deploys       │         │     ├─► ElastiCache Redis      │
-└──────────────────────┘         │     ├─► S3 (private uploads)   │
-                                 │     └─► Qdrant Cloud (HTTPS)   │
-                                 │   ACM cert + ALB (optional)    │
-                                 └────────────────────────────────┘
-```
-
-You will need:
-- two subdomains: `app.motorola-sales.example.com` (frontend) and `api.motorola-sales.example.com` (backend)
-- OpenRouter API key
-- Qdrant Cloud account + cluster (free tier is fine; upgrade if collection grows past 1 GB)
-- WhatsApp Cloud API credentials (optional — chat playground works without)
+**Time budget:** ~3 hours start to finish. **Region:** use `ap-south-1` (Mumbai) — replace if you prefer.
 
 ---
 
-# Part A — Backend on AWS
+## Things you must have ready before you start
 
-### A1. Security group
+Open a text file on your laptop called `deploy-notes.txt`. You'll paste secrets and URLs into it as you go. **Don't lose this file.**
 
-Console → VPC → Security groups → **Create** `motorola-backend-sg` in your VPC:
+You need:
+1. **A domain name** (e.g. `motorola-sales.example.com`). You'll create two subdomains under it: `app.` (frontend) and `api.` (backend). Buy from Route53, GoDaddy, Namecheap — anywhere.
+2. **OpenRouter API key** — sign up at https://openrouter.ai → Keys → Create. Starts with `sk-or-v1-...`. Paste into `deploy-notes.txt` as `OPENROUTER_API_KEY=...`.
+3. **AWS account** with billing enabled (you said yes).
+4. **Vercel account** with billing enabled (you said yes).
+5. **Qdrant Cloud account** — sign up free at https://cloud.qdrant.io.
+6. A laptop with these installed:
+   - **Git** (https://git-scm.com)
+   - **AWS CLI v2** (https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+   - **PostgreSQL client tools** so `pg_dump` / `pg_restore` work (Windows: install via https://www.postgresql.org/download/windows/, just the "Command Line Tools" component).
+   - An SSH client. On Windows, use **Git Bash** (comes with Git) — has `ssh` and `scp` built in.
 
-| Inbound | Port  | Source            | Purpose |
-|--------|-------|-------------------|---------|
-| HTTP   | 80    | 0.0.0.0/0         | nginx redirect to HTTPS |
-| HTTPS  | 443   | 0.0.0.0/0         | API traffic |
-| SSH    | 22    | your office IP /32 | ops only |
-| Custom | 5432  | sg-self           | EC2 → RDS |
-| Custom | 6379  | sg-self           | EC2 → Redis |
+---
 
-The "sg-self" rules let resources in the same SG talk to each other on those ports without going through the public internet.
+# Big picture
 
-### A2. RDS Postgres
-
-RDS → **Create database**
-- Engine: **PostgreSQL 16**
-- Template: **Production** (enables Multi-AZ + 7-day backups by default — keep both)
-- DB identifier: `motorola-db`
-- Master username: `motoadmin`, password: *(save in your secret manager)*
-- Instance: **db.t4g.medium** (2 vCPU / 4 GB) — comfortable for the workload
-- Storage: 50 GB gp3, **enable autoscaling** to 200 GB
-- Connectivity: your VPC, **Public access: No**, SG: `motorola-backend-sg`
-- Initial DB name: `motorola`
-- Performance Insights: on
-- Deletion protection: on
-
-Wait ~10 min. Save the endpoint:
 ```
-postgresql://motoadmin:PASSWORD@motorola-db.xxxxx.ap-south-1.rds.amazonaws.com:5432/motorola
-```
-
-### A3. ElastiCache Redis
-
-ElastiCache → **Redis OSS clusters** → Create
-- Mode: **disabled** (single-shard is plenty)
-- Name: `motorola-redis`
-- Node: **cache.t4g.small** (1.5 GB) — handles BullMQ + OTP + idempotency easily
-- Replicas: 1 (auto-failover)
-- Subnet group: your private subnets
-- SG: `motorola-backend-sg`
-- Encryption in transit: **off** (simpler `redis://` URL — fine since traffic never leaves your VPC)
-- Backup: daily, 5-day retention
-
-Endpoint:
-```
-redis://motorola-redis.xxxxx.cache.amazonaws.com:6379
+┌──────────────────────────┐         ┌────────────────────────────────────┐
+│ Vercel                   │         │ AWS — one VPC, all in ap-south-1  │
+│                          │         │                                    │
+│  app.motorola-sales.com  │  HTTPS  │  EC2 (Ubuntu, runs Node API)       │
+│  ──> Next.js frontend    │ ──────► │  api.motorola-sales.com            │
+│                          │         │    │                               │
+└──────────────────────────┘         │    ├─► RDS Postgres (private)      │
+                                     │    ├─► ElastiCache Redis (private) │
+                                     │    └─► S3 bucket (private)         │
+                                     │    └─► Qdrant Cloud (HTTPS)        │
+                                     └────────────────────────────────────┘
 ```
 
-### A4. S3 + IAM for uploads
+Public traffic from the browser only ever hits Vercel + EC2. RDS, Redis, S3, Qdrant are reached from EC2.
 
-S3 → **Create bucket** `motorola-uploads-prod`
-- Region: same as everything else
-- Block all public access: **on**
-- Versioning: **on** (catches accidental deletes)
-- Default encryption: **SSE-S3** (or KMS if your org requires it)
+---
 
-Use an **IAM role attached to the EC2 instance** instead of long-lived access keys.
+# Part A — AWS backend
 
-IAM → Roles → **Create role**
-- Trusted entity: **AWS service → EC2**
-- Name: `motorola-ec2-role`
-- Inline policy:
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject", "s3:ListBucket"],
-    "Resource": [
-      "arn:aws:s3:::motorola-uploads-prod",
-      "arn:aws:s3:::motorola-uploads-prod/*"
-    ]
-  }]
-}
-```
+### A1. Pick your region
 
-The AWS SDK will pick up credentials automatically from the instance role — leave `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` **unset** in `.env`.
+Top-right corner of AWS console → click the region dropdown → choose **Asia Pacific (Mumbai) ap-south-1**. Every screen below assumes this region. **If you switch regions later, all resources disappear from the console — they're not deleted, you just can't see them.**
 
-### A5. Qdrant Cloud
+### A2. Create a security group
 
-https://cloud.qdrant.io → create a paid cluster in `ap-south-1` (or nearest to your EC2). Copy:
-- Cluster URL: `https://xxxxx.qdrant.io`
-- API key (Access management → create)
+A "security group" is AWS's firewall. We'll make one and put everything inside it.
 
-### A6. EC2 instance
+1. Top search bar → type **VPC** → open VPC.
+2. Left sidebar → **Security groups** → orange button **Create security group**.
+3. Fill in:
+   - **Security group name:** `motorola-backend-sg`
+   - **Description:** `motorola backend traffic`
+   - **VPC:** leave the default one selected
+4. **Inbound rules** → click **Add rule** 4 times. Set each row:
 
-EC2 → **Launch instance**
-- Name: `motorola-api`
-- AMI: **Ubuntu Server 22.04 LTS**
-- Instance type: **t3.medium** (2 vCPU / 4 GB) — enough headroom for Tesseract OCR during ingestion. Use `t3.large` if you'll ingest many large PDFs in parallel.
-- Key pair: `motorola-key.pem` (`chmod 400` after download)
-- VPC: same, **public subnet** with auto-assign public IP **on**
-- SG: `motorola-backend-sg`
-- **Advanced → IAM instance profile**: `motorola-ec2-role` (from A4)
-- Storage: 30 GB gp3
-- Enable detailed CloudWatch monitoring
+| Type | Protocol | Port range | Source type | Source |
+|------|----------|------------|-------------|--------|
+| HTTP | TCP | 80 | Anywhere-IPv4 | 0.0.0.0/0 |
+| HTTPS | TCP | 443 | Anywhere-IPv4 | 0.0.0.0/0 |
+| SSH | TCP | 22 | My IP | (it autofills) |
+| Custom TCP | TCP | 4000 | Custom | (leave blank for now — we come back) |
 
-SSH in:
+5. **Outbound rules:** leave default (allow all).
+6. Bottom right → **Create security group**.
+
+Now we need the security group to allow itself to talk to itself (so EC2 can reach RDS + Redis).
+
+7. Click into the SG you just made → **Inbound rules** tab → **Edit inbound rules**.
+8. **Add rule:**
+   - Type: `PostgreSQL`, Source type: `Custom`, Source: start typing `motorola-backend-sg` and pick it from the dropdown.
+9. **Add rule** again:
+   - Type: `Custom TCP`, Port: `6379`, Source: same — `motorola-backend-sg`.
+10. **Save rules**.
+
+The SSH rule says "only my office can SSH in" — that's correct. If your home IP changes, you'll come back here.
+
+### A3. Create the Postgres database (RDS)
+
+1. Search bar → **RDS** → left sidebar → **Databases** → orange **Create database**.
+2. **Choose a database creation method:** Standard create.
+3. **Engine options:** PostgreSQL.
+4. **Engine version:** PostgreSQL 16 (any 16.x is fine).
+5. **Templates:** **Production**.
+6. **Availability and durability:** Multi-AZ DB instance (one standby).
+7. **Settings:**
+   - DB instance identifier: `motorola-db`
+   - Master username: `motoadmin`
+   - **Self managed** credentials → master password: type a long password. **Paste it into `deploy-notes.txt` as `DB_PASSWORD=...`** right now, before you forget.
+8. **Instance configuration:**
+   - Standard classes → **db.t4g.medium** (2 vCPU, 4 GB).
+9. **Storage:**
+   - Type: gp3, Allocated: 50 GiB.
+   - **Storage autoscaling: enabled**, max: 200 GiB.
+10. **Connectivity:**
+    - Compute resource: Don't connect to an EC2 compute resource.
+    - VPC: default (same one as the SG).
+    - DB subnet group: default.
+    - **Public access: No** ← critical, the DB stays private.
+    - VPC security group: **Choose existing** → remove `default` → add `motorola-backend-sg`.
+    - Availability Zone: No preference.
+    - Database port: 5432.
+11. **Database authentication:** Password authentication.
+12. **Additional configuration (expand it):**
+    - Initial database name: `motorola` ← must fill this in, otherwise you get an empty server with no DB.
+    - Backup retention: 7 days.
+    - Enable deletion protection: ✅ on.
+13. Bottom → **Create database**.
+
+Wait ~10 minutes. Status goes from "Creating" → "Backing-up" → "Available".
+
+Once Available:
+- Click the DB → **Connectivity & security** tab → copy the **Endpoint** (looks like `motorola-db.xyz123.ap-south-1.rds.amazonaws.com`).
+- In `deploy-notes.txt`, write:
+  ```
+  DATABASE_URL=postgresql://motoadmin:THE_PASSWORD_YOU_PICKED@motorola-db.xyz123.ap-south-1.rds.amazonaws.com:5432/motorola
+  ```
+
+### A4. Create the Redis cache (ElastiCache)
+
+1. Search bar → **ElastiCache** → left sidebar → **Redis OSS caches** → orange **Create Redis OSS cache**.
+2. **Deployment option:** Design your own cache.
+3. **Creation method:** Easy create.
+4. **Cluster info:**
+   - Name: `motorola-redis`
+   - Description: anything.
+5. **Engine version:** latest 7.x.
+6. **Node type:** `cache.t4g.small` (1.5 GB).
+7. **Number of replicas:** 1.
+8. **Subnet group:** Create new → name it `motorola-cache-subnets` → leave VPC default → keep all subnets.
+9. **Security:**
+   - **Encryption in transit: off** ← important, simpler `redis://` URLs.
+   - Encryption at rest: on (default).
+10. **Selected security groups:** click "Manage" → remove default → add `motorola-backend-sg`.
+11. **Backup:** Enable, retention 5 days.
+12. Bottom → **Create**.
+
+Wait ~8 minutes. Status: Creating → Available.
+
+Once available:
+- Click the cache → copy the **Primary endpoint** (something like `master.motorola-redis.xyz.use1.cache.amazonaws.com:6379` — actually it'll be the cluster endpoint).
+- In `deploy-notes.txt`:
+  ```
+  REDIS_URL=redis://<paste-the-endpoint-here>:6379
+  ```
+  (Strip any `:6379` already in the pasted endpoint — you only want it once.)
+
+### A5. Create the S3 bucket
+
+1. Search bar → **S3** → **Create bucket**.
+2. **Bucket name:** `motorola-uploads-prod` (if taken, try `motorola-uploads-yourcompany`).
+3. **Region:** Asia Pacific (Mumbai) ap-south-1.
+4. **Object Ownership:** ACLs disabled (the default).
+5. **Block Public Access settings:** keep all four blocked. ✅✅✅✅
+6. **Bucket Versioning:** Enable.
+7. **Default encryption:** SSE-S3 (default), bucket key enabled.
+8. **Create bucket**.
+
+Copy the bucket name to `deploy-notes.txt` as `S3_BUCKET=motorola-uploads-prod`.
+
+### A6. IAM role so EC2 can read/write S3
+
+We'll attach this role to the EC2 server in step A8, so the server picks up S3 permissions automatically — no access keys to leak.
+
+1. Search bar → **IAM** → left sidebar → **Roles** → **Create role**.
+2. **Trusted entity type:** AWS service.
+3. **Use case:** EC2 → **Next**.
+4. **Add permissions:** skip (we'll add inline policy after).
+5. **Role name:** `motorola-ec2-role`.
+6. **Create role**.
+7. Click into the new role → **Add permissions** → **Create inline policy** → click **JSON** tab → paste:
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Action": [
+         "s3:PutObject",
+         "s3:GetObject",
+         "s3:DeleteObject",
+         "s3:ListBucket"
+       ],
+       "Resource": [
+         "arn:aws:s3:::motorola-uploads-prod",
+         "arn:aws:s3:::motorola-uploads-prod/*"
+       ]
+     }]
+   }
+   ```
+   (Replace bucket name if you used a different one.)
+8. **Next** → policy name: `motorola-s3-access` → **Create policy**.
+
+### A7. Qdrant Cloud — create cluster
+
+1. https://cloud.qdrant.io → log in.
+2. **Clusters** → **Create**.
+3. Provider: AWS. Region: **ap-south-1**.
+4. Tier: **Free** (1 GB) for now — upgrade later if needed.
+5. Name: `motorola-prod`.
+6. **Create**.
+
+Wait ~2 min. When ready:
+- Click the cluster → **Cluster URL** at the top. Paste into `deploy-notes.txt` as `QDRANT_URL=https://...`.
+- **Access management** → **API keys** → **Create** → give it a name like `motorola-backend` → copy the secret. **You will only see it once.** Paste into `deploy-notes.txt` as `QDRANT_API_KEY=...`.
+
+### A8. Launch the EC2 server
+
+1. Search bar → **EC2** → top right **Launch instance**.
+2. **Name:** `motorola-api`.
+3. **Application and OS Images:** click "Ubuntu" → pick **Ubuntu Server 22.04 LTS (HVM), SSD Volume Type, 64-bit (x86)** Free tier eligible-or-not doesn't matter.
+4. **Instance type:** **t3.medium**.
+5. **Key pair (login):** Create new key pair.
+   - Name: `motorola-key`.
+   - Type: RSA. Format: `.pem`.
+   - **Create key pair** → it downloads `motorola-key.pem` to your laptop. **Move it somewhere safe** — you only get it once. On Windows put it in `C:\Users\you\.ssh\motorola-key.pem`.
+6. **Network settings** → **Edit**:
+   - VPC: default.
+   - Subnet: any one of the default public subnets.
+   - Auto-assign public IP: **Enable**.
+   - Firewall: **Select existing security group** → pick `motorola-backend-sg`.
+7. **Configure storage:** 30 GiB gp3.
+8. **Advanced details** (scroll down, expand):
+   - IAM instance profile: **`motorola-ec2-role`** (the role from A6).
+   - Detailed CloudWatch monitoring: Enable.
+9. Right sidebar → **Launch instance**.
+
+Wait ~1 min. Click **View all instances**. When state is "Running" + status check is "2/2 checks passed":
+- Click the instance → copy **Public IPv4 address**. Paste into `deploy-notes.txt` as `EC2_IP=...`.
+
+### A9. SSH into EC2
+
+Open **Git Bash** (Windows) or Terminal (Mac/Linux) on your laptop:
+
 ```bash
-chmod 400 motorola-key.pem
-ssh -i motorola-key.pem ubuntu@<EC2_PUBLIC_IP>
+# Lock down the key file — required by SSH
+chmod 400 /c/Users/you/.ssh/motorola-key.pem    # adjust path
+
+# Connect
+ssh -i /c/Users/you/.ssh/motorola-key.pem ubuntu@<EC2_IP>
 ```
 
-### A7. Install runtime
+When asked "Are you sure you want to continue connecting?" → type `yes`. You should now be on the server, prompt looks like `ubuntu@ip-172-...$`.
+
+### A10. Install Node, nginx, pm2, PostgreSQL client
+
+Paste this whole block into the EC2 SSH session:
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt-get install -y nodejs build-essential git nginx postgresql-client unzip
 sudo npm install -g pm2
-
-# AWS CLI v2 (used for S3 sync during data migration)
 curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o awscliv2.zip
 unzip awscliv2.zip && sudo ./aws/install
+node -v && npm -v && pm2 -v
 ```
 
-### A8. Clone and configure
+Last line should print three version numbers.
+
+### A11. Clone the repo and install dependencies
 
 ```bash
 cd /home/ubuntu
@@ -156,7 +275,18 @@ cd motorola-sales-training/backend
 npm ci
 ```
 
-Create `.env`:
+`npm ci` takes 1-2 min.
+
+### A12. Create the `.env` file
+
+Still on EC2:
+
+```bash
+nano /home/ubuntu/motorola-sales-training/backend/.env
+```
+
+Paste this — **replacing the placeholders with values from your `deploy-notes.txt`**:
+
 ```env
 NODE_ENV=production
 PORT=4000
@@ -164,9 +294,9 @@ PORT=4000
 FRONTEND_ORIGIN=https://app.motorola-sales.example.com
 COOKIE_DOMAIN=.motorola-sales.example.com
 
-DATABASE_URL=postgresql://motoadmin:PASSWORD@motorola-db.xxxxx.ap-south-1.rds.amazonaws.com:5432/motorola
+DATABASE_URL=postgresql://motoadmin:DB_PASSWORD@motorola-db.xyz123.ap-south-1.rds.amazonaws.com:5432/motorola
 
-JWT_SECRET=<openssl rand -hex 32>
+JWT_SECRET=PASTE_A_LONG_RANDOM_STRING_HERE
 JWT_EXPIRES_IN=24h
 
 OPENROUTER_API_KEY=sk-or-v1-...
@@ -175,7 +305,7 @@ QDRANT_URL=https://xxxxx.qdrant.io
 QDRANT_API_KEY=...
 QDRANT_COLLECTION=motorola_kb
 
-REDIS_URL=redis://motorola-redis.xxxxx.cache.amazonaws.com:6379
+REDIS_URL=redis://master.motorola-redis.xyz.cache.amazonaws.com:6379
 
 RETRIEVAL_MIN_TOP_SCORE=0.40
 RETRIEVAL_MIN_CHUNKS=2
@@ -184,43 +314,76 @@ RATE_LIMIT_PER_MINUTE=20
 
 S3_BUCKET=motorola-uploads-prod
 S3_REGION=ap-south-1
-# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY intentionally omitted —
-# the EC2 instance role from A4 provides credentials.
 
 ADMIN_SEED_EMAIL=admin@motorola.example.com
-ADMIN_SEED_PASSWORD=<strong-password>
+ADMIN_SEED_PASSWORD=PickASecureAdminPassword!
 
 WHATSAPP_PHONE_ID=
 WHATSAPP_TOKEN=
-WHATSAPP_VERIFY_TOKEN=<openssl rand -hex 16>
+WHATSAPP_VERIFY_TOKEN=change-this-to-a-random-string
 ```
 
-### A9. Migrations + build + start
+To generate `JWT_SECRET`, run this in another local terminal:
+```bash
+openssl rand -hex 32
+```
+Copy the 64-character output into the `JWT_SECRET=` line.
 
-**If you are migrating existing data, do Part E first, then come back here.** Otherwise:
+Save: `Ctrl+O`, `Enter`, `Ctrl+X`.
+
+### A13. STOP — if you have existing local data, do Part E now, then come back
+
+Otherwise continue:
 
 ```bash
+cd /home/ubuntu/motorola-sales-training/backend
 npx prisma generate
 npx prisma migrate deploy
-npm run seed         # SKIP if you ran Part E — your dump already has the admin
+npm run seed
 npm run build
+```
+
+If `prisma migrate deploy` fails with "can't reach database", your security group is wrong. Re-check A2 (the self-referencing 5432 rule).
+
+### A14. Start the API with pm2
+
+```bash
 pm2 start dist/server.js --name motorola-api
 pm2 save
-pm2 startup          # run the command pm2 prints
+pm2 startup
 ```
 
-Health check:
+`pm2 startup` prints a `sudo env PATH=...` command. **Copy that command and run it.** It registers pm2 as a system service so the API auto-restarts after reboots.
+
+Verify:
 ```bash
 curl http://localhost:4000/health
+# {"ok":true,"env":"production","service":"motorola-backend"}
 ```
 
-### A10. Nginx + HTTPS (Let's Encrypt)
+### A15. Point DNS at the EC2 box
 
-Point `api.motorola-sales.example.com` at the EC2 public IP (A record at your DNS provider).
+Go to your domain registrar (or Route 53). Add an **A record**:
+- Name: `api`
+- Type: `A`
+- Value: your `EC2_IP`
+- TTL: 300
+
+Wait 2-5 min, then test from your laptop:
+```bash
+ping api.motorola-sales.example.com
+```
+The IP that responds should be your EC2 IP.
+
+### A16. Nginx reverse proxy
+
+Back on EC2:
 
 ```bash
 sudo nano /etc/nginx/sites-available/motorola-api
 ```
+
+Paste (replace the domain):
 ```nginx
 server {
     listen 80;
@@ -234,175 +397,285 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
     }
 }
 ```
+
+Save (`Ctrl+O`, `Enter`, `Ctrl+X`), then:
+
 ```bash
 sudo ln -s /etc/nginx/sites-available/motorola-api /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t            # should say "syntax ok" + "test successful"
+sudo systemctl reload nginx
+```
+
+Test from your laptop:
+```bash
+curl http://api.motorola-sales.example.com/health
+```
+
+### A17. Add HTTPS with Let's Encrypt
+
+On EC2:
+```bash
 sudo apt-get install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d api.motorola-sales.example.com
 ```
-Pick redirect-HTTP-to-HTTPS when prompted. Test:
+
+When asked:
+- Email: type yours (used for cert expiry warnings).
+- Agree to ToS: Y.
+- Newsletter: N.
+- Redirect HTTP → HTTPS: **2** (yes, redirect).
+
+Verify:
 ```bash
 curl https://api.motorola-sales.example.com/health
 ```
 
-> **Alternative for paid setups:** put an **ALB + ACM cert** in front of EC2 instead of nginx+certbot. Same outcome, but cert renewal is handled by AWS and you can later add autoscaling. Skip this for now if you don't already use ALB elsewhere — nginx is one fewer moving part.
+Should return the same JSON over HTTPS. **Backend is live.**
 
 ---
 
-# Part B — Frontend on Vercel
+# Part B — Vercel frontend
 
-### B1. Import repo
+### B1. Push the repo (already done if you followed earlier steps)
 
-Vercel → **Add New → Project** → import `Schbang-Labs/motorola-sales-training`.
-- **Root Directory: `frontend`** ← critical, repo is a monorepo
-- Framework: Next.js (auto-detected)
-- Node version: 20 (Project Settings → General)
+GitHub: `Schbang-Labs/motorola-sales-training` — main branch.
 
-### B2. Environment variables
+### B2. Import to Vercel
 
-Settings → Environment Variables. Add for **all three** targets (Production, Preview, Development):
+1. https://vercel.com/new → search GitHub orgs → pick `Schbang-Labs/motorola-sales-training` → **Import**.
+2. **Configure project:**
+   - **Project Name:** `motorola-sales` (or whatever).
+   - **Framework Preset:** Next.js (auto).
+   - **Root Directory:** click **Edit** → choose **`frontend`** ← **critical, this repo is a monorepo**.
+   - **Build and Output Settings:** leave defaults.
+3. **Environment Variables** — click **Add**:
+   - Name: `NEXT_PUBLIC_API_BASE_URL`
+   - Value: `https://api.motorola-sales.example.com`
+   - Apply to: Production, Preview, Development (all three).
+4. Click **Deploy**.
 
-| Key | Value |
-|---|---|
-| `NEXT_PUBLIC_API_BASE_URL` | `https://api.motorola-sales.example.com` |
+Build runs for ~2 min. When done, Vercel shows a confetti screen and a URL like `motorola-sales.vercel.app`.
 
-Since you're on Vercel Pro, you can also set a **Preview** override pointing at a staging backend later if you spin one up.
+Click **Continue to Dashboard**.
 
-### B3. Custom domain
+### B3. Add the custom domain
 
-Settings → Domains → add `app.motorola-sales.example.com`. Vercel will give you a CNAME — add it at your registrar. SSL auto-provisions in ~1 min.
+1. Inside the project → **Settings** → **Domains**.
+2. Type `app.motorola-sales.example.com` → **Add**.
+3. Vercel shows a CNAME record (something like `cname.vercel-dns.com`). Copy it.
+4. Go to your DNS provider → add a **CNAME record**:
+   - Name: `app`
+   - Value: `cname.vercel-dns.com` (whatever Vercel showed)
+   - TTL: 300
+5. Wait ~2 min. Back on Vercel, the domain status flips to **Valid Configuration**. SSL auto-provisions in 30-60 sec.
 
-### B4. Deploy
+### B4. Verify
 
-Trigger first deploy (push to `main` or click Redeploy). Vercel auto-redeploys every push to `main` from now on.
+Open `https://app.motorola-sales.example.com` in your browser. You should see the landing page. **Don't try logging in yet** — backend CORS still needs the real frontend URL.
 
-### B5. Backend CORS check
+### B5. Fix backend CORS
 
-On EC2, confirm `.env` `FRONTEND_ORIGIN=https://app.motorola-sales.example.com` exactly matches the live URL (protocol, no trailing slash). If you changed it:
+The backend `.env` currently has `FRONTEND_ORIGIN=https://app.motorola-sales.example.com` — if you used a different domain, fix it now:
+
 ```bash
+ssh -i /c/Users/you/.ssh/motorola-key.pem ubuntu@<EC2_IP>
+nano /home/ubuntu/motorola-sales-training/backend/.env
+# Update FRONTEND_ORIGIN to match the live Vercel URL exactly
+# (no trailing slash, correct https/http)
 pm2 restart motorola-api
 ```
 
-`COOKIE_DOMAIN=.motorola-sales.example.com` lets the auth cookie span both subdomains — required for login to stick.
+`COOKIE_DOMAIN=.motorola-sales.example.com` lets the login cookie work across both subdomains — required for login to stick.
 
-### B6. (Optional, Vercel Pro) Password-protect previews
+### B6. (Optional) Lock down preview deployments
 
-Settings → Deployment Protection → enable **Vercel Authentication** for Preview branches so non-prod URLs aren't crawlable.
-
----
-
-# Part C — Verify
-
-1. `https://app.motorola-sales.example.com` loads
-2. Log in as `ADMIN_SEED_EMAIL` (or your migrated admin) → lands on dashboard
-3. Upload a small PDF → ingestion completes → vectors appear in Qdrant Cloud dashboard
-4. `/admin/chat-test` → ask a product question → answer cites the PDF
-5. (If WhatsApp set up) "Ping me" sends a real WhatsApp message
+Vercel project → **Settings** → **Deployment Protection** → enable **Vercel Authentication** for "Preview deployments only". Now PR preview URLs require login — production stays public.
 
 ---
 
-# Part E — Migrating your current local data
+# Part C — Verify the full deploy
 
-You have local data — admin, modules, sections, quizzes, user progress, Qdrant vectors, uploaded PDFs in `./backend/uploads`. **Do this AFTER Part A (RDS/Qdrant Cloud/S3 ready) but BEFORE Part B goes live to real users.**
+1. Open `https://app.motorola-sales.example.com` → click **Sign in**.
+2. Email: the `ADMIN_SEED_EMAIL` from `.env`. Password: `ADMIN_SEED_PASSWORD`.
+3. After login → **Admin → Modules** → click **Upload a PDF**. Pick a small Motorola product PDF.
+4. Wait 30-60 sec — ingestion runs.
+5. Open the module → confirm sections + quiz appeared.
+6. **Admin → Bot tester** → ask "tell me about Edge 70 Pro" (or whatever product you uploaded) → bot answers with cited chunks.
+7. **Admin → Users** → create a test user with your real phone number → if WhatsApp is wired, click "Ping me" → real WhatsApp message arrives.
 
-### E1. Dump local Postgres → restore to RDS
+If any step fails, see Troubleshooting.
 
-On your **local machine** (the docker DB lives on port 55432):
+---
+
+# Part E — Migrate your existing local data
+
+**Do this BETWEEN A12 and A13** (after `.env` is configured, before migrations + seed run on the empty RDS).
+
+You have local data: admin user, modules, sections, quizzes, user progress in local Postgres; embedded vectors in local Qdrant; uploaded PDFs in `backend/uploads/`. We'll move all three.
+
+### E1. Dump local Postgres
+
+On your **local laptop** (not EC2). Open Git Bash, in the project root:
 
 ```bash
+# Dump from your docker postgres
 docker exec motorola-postgres pg_dump -U motorola -d motorola \
   --no-owner --no-privileges --format=custom > motorola-local.dump
+
+ls -la motorola-local.dump
+# should be at least a few hundred KB
 ```
 
-Copy to EC2 (EC2 is inside the VPC, so it can reach RDS):
+Copy the dump to EC2:
 ```bash
-scp -i motorola-key.pem motorola-local.dump ubuntu@<EC2_IP>:/home/ubuntu/
-ssh -i motorola-key.pem ubuntu@<EC2_IP>
+scp -i /c/Users/you/.ssh/motorola-key.pem motorola-local.dump ubuntu@<EC2_IP>:/home/ubuntu/
 ```
 
-On EC2 — create schema first via Prisma, then restore rows:
+### E2. Restore to RDS
+
+SSH to EC2:
 ```bash
+ssh -i /c/Users/you/.ssh/motorola-key.pem ubuntu@<EC2_IP>
 cd /home/ubuntu/motorola-sales-training/backend
-npx prisma migrate deploy
+```
 
-pg_restore --data-only --no-owner --no-privileges \
-  --disable-triggers \
-  -d "postgresql://motoadmin:PASSWORD@motorola-db.xxxxx.ap-south-1.rds.amazonaws.com:5432/motorola" \
+Run the Prisma schema migrations first (creates empty tables):
+```bash
+npx prisma generate
+npx prisma migrate deploy
+```
+
+Then load data on top of the schema:
+```bash
+pg_restore --data-only --no-owner --no-privileges --disable-triggers \
+  -d "postgresql://motoadmin:DB_PASSWORD@motorola-db.xyz.ap-south-1.rds.amazonaws.com:5432/motorola" \
   /home/ubuntu/motorola-local.dump
 ```
 
-Verify row counts:
+(Paste the full DATABASE_URL from your notes — easier than typing.)
+
+You'll see some warnings about "already exists" — ignore them. Verify:
 ```bash
-psql "postgresql://motoadmin:PASSWORD@motorola-db.xxxxx.ap-south-1.rds.amazonaws.com:5432/motorola" \
-  -c 'SELECT
-    (SELECT COUNT(*) FROM "Admin") admins,
-    (SELECT COUNT(*) FROM "Module") modules,
-    (SELECT COUNT(*) FROM "User") users,
-    (SELECT COUNT(*) FROM "Progress") progress;'
+psql "postgresql://motoadmin:DB_PASSWORD@motorola-db.xyz.ap-south-1.rds.amazonaws.com:5432/motorola" -c '
+  SELECT
+    (SELECT COUNT(*) FROM "Admin") AS admins,
+    (SELECT COUNT(*) FROM "Module") AS modules,
+    (SELECT COUNT(*) FROM "User") AS users,
+    (SELECT COUNT(*) FROM "Progress") AS progress;'
 ```
 
-Numbers should match your local DB. **Now skip `npm run seed` in A9** — the dump already has the admin row, re-seeding would error on the duplicate.
+Counts should match your local DB.
 
-### E2. Upload PDFs to S3
+**Now SKIP `npm run seed` in step A13** — your dump has the admin row; re-seeding will fail.
 
-Local PDFs are in `backend/uploads/`. From your **local machine**:
-
+Build + start:
 ```bash
-aws configure                           # one-time, use any IAM user with s3:PutObject
-aws s3 sync ./backend/uploads s3://motorola-uploads-prod/uploads/ --storage-class STANDARD
+npm run build
+pm2 start dist/server.js --name motorola-api
+pm2 save
+pm2 startup    # follow the printed command
 ```
 
-If `Module.sourceUrl` in your local DB points at `./uploads/abc.pdf` (filesystem paths), rewrite them to S3 keys. First check the format:
+### E3. Move uploaded PDFs to S3
+
+Back on your **local laptop**. Configure AWS CLI:
+```bash
+aws configure
+```
+- AWS Access Key ID: from IAM → Users → your user → Security credentials → Create access key. (Or use temporary creds if your org uses SSO.)
+- AWS Secret Access Key: the matching secret.
+- Region: `ap-south-1`.
+- Output format: `json`.
+
+Then sync:
+```bash
+aws s3 sync ./backend/uploads s3://motorola-uploads-prod/uploads/
+```
+
+It uploads every file under `backend/uploads/`. If you ingested 5 PDFs locally, 5 files appear in the bucket under the `uploads/` prefix.
+
+Now fix the `sourceUrl` references in the DB. SSH back to EC2:
+
+```bash
+psql "postgresql://motoadmin:DB_PASSWORD@motorola-db.xyz.ap-south-1.rds.amazonaws.com:5432/motorola"
+```
+
+In the psql prompt, first check what the URLs look like:
 ```sql
 SELECT id, "sourceUrl" FROM "Module" LIMIT 5;
 ```
 
-Then update (adjust pattern to match):
+If they look like `./uploads/abc.pdf` or `/home/.../uploads/abc.pdf`, rewrite them. Replace `OLD_PREFIX` with whatever yours actually start with:
 ```sql
 UPDATE "Module"
 SET "sourceUrl" = REPLACE("sourceUrl", './uploads/', 's3://motorola-uploads-prod/uploads/');
 ```
 
-### E3. Move Qdrant vectors
+Exit psql:
+```sql
+\q
+```
 
-**Option A — Snapshot (recommended, no re-embedding cost):**
+### E4. Move Qdrant vectors
+
+Two options. **Option A (recommended)** preserves your embeddings, costs $0 in OpenAI fees:
+
+On your **local laptop** (with local Qdrant running on `localhost:6333`):
 
 ```bash
-# Local — create + download snapshot
+# 1. Tell local Qdrant to make a snapshot
 curl -X POST "http://localhost:6333/collections/motorola_kb/snapshots"
-# response gives a name like motorola_kb-2026-05-11-12-00-00.snapshot
+```
+Response looks like:
+```json
+{"result":{"name":"motorola_kb-1234-...snapshot","creation_time":...},"status":"ok"}
+```
 
+Copy that `name` value. Then download the file:
+```bash
 curl -o motorola_kb.snapshot \
-  "http://localhost:6333/collections/motorola_kb/snapshots/motorola_kb-2026-05-11-12-00-00.snapshot"
+  "http://localhost:6333/collections/motorola_kb/snapshots/motorola_kb-1234-...snapshot"
+```
 
-# Upload to Qdrant Cloud
+Now create the empty collection in Qdrant Cloud first (otherwise upload fails):
+```bash
+curl -X PUT "https://xxxxx.qdrant.io/collections/motorola_kb" \
+  -H "api-key: YOUR_QDRANT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "vectors": { "size": 1536, "distance": "Cosine" }
+  }'
+```
+
+Upload the snapshot:
+```bash
 curl -X POST \
   "https://xxxxx.qdrant.io/collections/motorola_kb/snapshots/upload?priority=snapshot" \
   -H "api-key: YOUR_QDRANT_API_KEY" \
   -F "snapshot=@motorola_kb.snapshot"
 ```
 
-**Option B — Re-ingest:** skip the snapshot, log in as admin after the deploy is live, re-upload each PDF through the UI. Costs a few cents in embedding fees. **Don't pick this if you've manually edited any module content in the DB** — re-ingestion regenerates the auto-built sections + quizzes.
+Verify in the Qdrant Cloud dashboard → Collections → motorola_kb → points count > 0.
 
-### E4. Verify migration
+**Option B — re-ingest from scratch:** skip the snapshot, log in as admin after deploy, re-upload each PDF through the UI. Costs a few cents in embedding fees. **Don't pick this if you've manually edited any module text** — re-ingestion regenerates sections + quizzes.
 
-After Part B:
-- Log in with your **existing** admin password (dump preserved the hash)
-- Modules list matches local
-- Open a module → sections + quizzes present
-- Bot playground → product question returns cited chunks (proves Qdrant has data)
-- Admin → Users → existing users with progress intact
+### E5. Verify
+
+After steps E1-E4 done, finish A14 onwards (nginx, HTTPS, DNS) if you haven't yet, then do **Part C** verification. You should be able to log in with your **existing** admin password (E2 preserved the hash) and see all your local modules.
 
 ---
 
-# Part D — Day-2 ops
+# Part D — After-deploy operations
 
-### Backend deploys
+### Push a new code version
+On your laptop, push to `main`. Frontend redeploys automatically. Backend needs:
 ```bash
-ssh -i motorola-key.pem ubuntu@<EC2_IP>
+ssh -i /c/Users/you/.ssh/motorola-key.pem ubuntu@<EC2_IP>
 cd /home/ubuntu/motorola-sales-training
 git pull
 cd backend
@@ -412,60 +685,47 @@ npm run build
 pm2 restart motorola-api
 ```
 
-### Frontend deploys
-Push to `main` — Vercel rebuilds automatically. Preview deploys for every PR.
-
-### Logs + monitoring
+### Tail backend logs
 ```bash
 pm2 logs motorola-api --lines 200
-pm2 monit                      # live dashboard
+pm2 monit       # live dashboard, Ctrl+C to exit
 ```
 
-CloudWatch already captures RDS + ElastiCache + EC2 system metrics (you have detailed monitoring on from A6). Set CloudWatch alarms on:
-- RDS CPU > 80% for 5 min
-- ElastiCache evictions > 0
-- EC2 status check failed
-
 ### Backups
-- RDS: automated snapshots daily, 7-day retention (already on). Take a manual snapshot before risky migrations.
-- S3: versioning is on (A4) — recover deleted files via the S3 console.
-- Qdrant Cloud: snapshot weekly via cron: `curl -X POST .../snapshots -H "api-key: ..."`.
+- **RDS:** daily automated snapshots, 7-day retention (set in A3). Take a manual snapshot before scary changes: RDS → motorola-db → Actions → Take snapshot.
+- **S3:** versioning is on (A5). To recover a deleted file: S3 → bucket → object → Versions tab → restore.
+- **Qdrant:** schedule weekly snapshots via cron. Example: add to EC2 `crontab -e`:
+  ```
+  0 3 * * 0 curl -X POST "https://xxxxx.qdrant.io/collections/motorola_kb/snapshots" -H "api-key: KEY" > /var/log/qdrant-snap.log 2>&1
+  ```
 
-### Rotating secrets
-- `JWT_SECRET`: changing logs everyone out. Coordinate.
-- `OPENROUTER_API_KEY`: just swap and `pm2 restart`.
-- DB password: RDS → Modify → New password, then update `.env` and restart.
+### Rough monthly cost
+| Resource | Cost |
+|---|---|
+| EC2 t3.medium 24/7 | ~ ₹2,800 |
+| RDS db.t4g.medium Multi-AZ | ~ ₹6,500 |
+| ElastiCache cache.t4g.small (1 replica) | ~ ₹2,200 |
+| S3 + transfer (light traffic) | ~ ₹200 |
+| Qdrant Cloud (1 GB free) | ₹0 |
+| Misc data transfer | ~ ₹500 |
+| **Total** | **~ ₹12,200/mo** |
 
-### Indicative monthly cost (paid AWS, ap-south-1)
-- EC2 t3.medium 24/7:      ~ ₹2,800
-- RDS db.t4g.medium MultiAZ: ~ ₹6,500
-- ElastiCache t4g.small:   ~ ₹2,200
-- S3 + transfer (light):   ~ ₹200
-- Qdrant Cloud (1 GB):     free, or ~ ₹2,000 for the next tier
-- Data transfer / NAT:     ~ ₹500
-- **Total:** ~ ₹12,200/mo with full Multi-AZ HA. Drop to ~ ₹6k by using single-AZ RDS + single-node ElastiCache if you don't need HA for this demo.
+Drop to ~₹6k by using single-AZ RDS + no Redis replica if HA isn't critical.
 
 ---
 
 # Troubleshooting
 
-**CORS error in browser**
-→ `FRONTEND_ORIGIN` doesn't exactly match the Vercel URL. Re-check protocol, subdomain, no trailing slash. `pm2 restart motorola-api` after fixing.
-
-**Login works, then immediately logs out**
-→ Cross-origin cookie. Both sides need HTTPS, and `COOKIE_DOMAIN=.motorola-sales.example.com` must match the parent domain of both subdomains.
-
-**Prisma can't reach RDS**
-→ SG missing self-referencing Postgres 5432 rule. Add it on `motorola-backend-sg` (A1 table).
-
-**Ingestion times out / 502 from nginx**
-→ Increase nginx `proxy_read_timeout 120s;` in the location block, or upgrade EC2 to t3.large (Tesseract is CPU-heavy).
-
-**S3 PutObject "AccessDenied"**
-→ EC2 instance profile not attached, or the IAM policy doesn't list both `arn:aws:s3:::bucket` AND `arn:aws:s3:::bucket/*`. Re-check A4.
-
-**Qdrant "collection not found" on first chat**
-→ Either Part E3 didn't run, or `QDRANT_COLLECTION` doesn't match. First ingestion in fresh deploys auto-creates the collection — try uploading any PDF.
-
-**WhatsApp webhook 403**
-→ Meta dashboard → WhatsApp → Configuration. Callback URL: `https://api.motorola-sales.example.com/api/whatsapp/webhook`. Verify token must match `WHATSAPP_VERIFY_TOKEN` exactly.
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| **CORS error in browser console** | `FRONTEND_ORIGIN` ≠ Vercel URL | Edit `.env`, exact match (https, no trailing slash), `pm2 restart motorola-api` |
+| **Login works, page reload kicks you out** | Cookie not shared across subdomains | Set `COOKIE_DOMAIN=.motorola-sales.example.com` (note the leading dot), restart API |
+| **`prisma migrate deploy` → "can't reach database"** | SG missing self-referencing Postgres rule | A2 step 8 — re-check the SG has a Postgres 5432 rule with source = the SG itself |
+| **Ingestion times out, frontend shows 502** | nginx default timeout too short, or EC2 too small | `proxy_read_timeout 120s;` (already in A16), or upgrade EC2 to t3.large |
+| **S3 "Access Denied" on upload** | Instance profile not attached, or policy missing | A8 step 8 — confirm `motorola-ec2-role` is attached. A6 — policy needs BOTH bucket ARN and `bucket/*` ARN |
+| **Qdrant "collection not found"** | E4 didn't run, or wrong `QDRANT_COLLECTION` | First fresh ingestion auto-creates it. If migrating, do E4 Option A or B first. |
+| **WhatsApp webhook → 403** | Verify token mismatch | Meta dashboard → callback URL: `https://api.../api/whatsapp/webhook`, token must equal `WHATSAPP_VERIFY_TOKEN` in `.env` |
+| **`certbot --nginx` fails** | DNS A record not propagated yet | Wait 5 min, `ping api.motorola-sales.example.com`, IP must match EC2 |
+| **SSH "Permission denied (publickey)"** | Wrong username or chmod | User is `ubuntu` (not `ec2-user`). `chmod 400 motorola-key.pem`. |
+| **EC2 ran out of disk during npm install** | 20 GB too small | Stop EC2 → EBS Volume → Modify → bump to 40 GB → Reboot |
+| **pm2 keeps restarting the API** | App crashes on boot — usually bad `.env` | `pm2 logs motorola-api --err` to see the error |
