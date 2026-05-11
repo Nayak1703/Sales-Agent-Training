@@ -8,18 +8,19 @@
 export type Language = "en" | "hinglish" | "deva-hindi";
 
 export const REFUSALS: Record<Language, string> = {
-  en: "Sorry, I don't have that information yet. Please check your training material or ask your supervisor.",
+  en: "I don't have that in the training material I've been given. I can only help with the Motorola products covered in your training — try asking about a specific feature, spec, demo flow, or customer objection.",
   hinglish:
-    "Sorry, mere paas iske baare mein info nahi hai abhi. Apne training material check kariye ya supervisor se poochiye.",
+    "Iske baare mein training material mein info nahi hai. Main sirf un Motorola products ke baare mein madad kar sakta hoon jo aapki training mein hain — kisi feature, spec, demo, ya customer objection ke baare mein poochiye.",
   "deva-hindi":
-    "माफ़ कीजिए, अभी मेरे पास इसकी जानकारी नहीं है। कृपया अपना ट्रेनिंग मटेरियल देखें या सुपरवाइज़र से पूछें।",
+    "यह जानकारी मेरे प्रशिक्षण सामग्री में नहीं है। मैं केवल आपकी ट्रेनिंग में शामिल मोटोरोला उत्पादों के बारे में मदद कर सकता हूँ — किसी फ़ीचर, स्पेक, डेमो या ग्राहक की आपत्ति के बारे में पूछिए।",
 };
 
-/** Friendly small-talk replies, also in three scripts. */
+/** Friendly small-talk replies, also in three scripts. Always nudge back
+ *  toward product questions so the agent doesn't get stuck chatting. */
 export const SMALLTALK: Record<Language, string> = {
-  en: "Hi! Ask me anything about your Motorola training material — product specs, demo flow, customer objections.",
+  en: "Hey 👋 — I'm your Motorola sales-floor assistant. Ask me anything from your training: product specs, how to demo a feature, or how to reply when a customer raises an objection. What do you want to know?",
   hinglish:
-    "Hi! Apna Motorola training se related koi bhi sawaal pooch sakte hain — specs, demo, customer ke objections, kuch bhi.",
+    "Hey 👋 — main aapka Motorola sales assistant hoon. Apni training se kuch bhi pooch sakte hain: kisi product ke specs, demo kaise karna hai, ya customer ke kisi objection ka jawab kya doon. Kya jaanna hai?",
   "deva-hindi":
-    "नमस्ते! अपने मोटोरोला ट्रेनिंग से जुड़ा कोई भी सवाल पूछिए — स्पेक्स, डेमो, या ग्राहक के सवाल।",
+    "नमस्ते 👋 — मैं आपका मोटोरोला बिक्री सहायक हूँ। अपनी ट्रेनिंग से कुछ भी पूछिए: किसी प्रोडक्ट के स्पेक्स, डेमो कैसे करें, या ग्राहक की किसी आपत्ति का जवाब क्या दें। क्या जानना है?",
 };

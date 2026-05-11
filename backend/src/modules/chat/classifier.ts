@@ -47,11 +47,29 @@ Language detection:
 
 If unsure between hinglish and en, lean hinglish ONLY if there are clear Hindi words in Latin script.
 
-For standaloneQuery: rewrite the question so the retriever can find it without prior context. e.g. if the
-agent said "and battery?" after asking about Edge 70 Pro, rewrite as "What is the battery of Motorola
-Edge 70 Pro?".
+For standaloneQuery: rewrite the question into a self-contained search query the embedding retriever can
+find without prior context. Apply ALL of these enrichments:
 
-For productHint: extract the product name if mentioned ("Edge 70 Pro", "Razr", etc.). null if generic.`;
+  1. Resolve pronouns from prior turns. e.g. after the user asked about "Edge 70 Pro", "and battery?"
+     becomes "What is the battery of Motorola Edge 70 Pro?".
+
+  2. Expand product nicknames / abbreviations to the official product name as Motorola markets it. The
+     KB content uses full marketing names, so retrieval is much better with the expanded form. Examples:
+       "moto edge 70"        → "Motorola Edge 70 Pro"
+       "moto razr 50"        → "Motorola Razr 50 Ultra"
+       "edge 70"             → "Motorola Edge 70 Pro"
+       "razr"                → "Motorola Razr"
+       "the moto phone"      → resolve from history if possible; else "Motorola"
+     Use common-sense product knowledge for the expansion; if you're unsure, prefer adding "Motorola"
+     as a prefix rather than inventing a model suffix.
+
+  3. Add helpful question words if the agent's input is just a noun phrase ("nightography" →
+     "What is Nightography on Motorola Edge 70 Pro?").
+
+  4. Keep the original language style (don't translate Hinglish to English), just expand abbreviations.
+
+For productHint: extract the product name if mentioned, in its EXPANDED official form ("Motorola Edge
+70 Pro", not "moto edge 70"). null if generic.`;
 
 type HistoryTurn = { role: "user" | "assistant"; content: string };
 

@@ -39,9 +39,12 @@ const envSchema = z.object({
     .default("info"),
 
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
-  RETRIEVAL_MIN_TOP_SCORE: z.coerce.number().default(0.45),
-  RETRIEVAL_MIN_CHUNKS: z.coerce.number().int().positive().default(3),
-  RETRIEVAL_CHUNK_THRESHOLD: z.coerce.number().default(0.35),
+  // 0.40 is permissive — semi-relevant queries get into the LLM where the
+  // strict "use only context" prompt still prevents hallucinations. 0.45
+  // was too strict for abbreviated product names like "moto edge 70".
+  RETRIEVAL_MIN_TOP_SCORE: z.coerce.number().default(0.4),
+  RETRIEVAL_MIN_CHUNKS: z.coerce.number().int().positive().default(2),
+  RETRIEVAL_CHUNK_THRESHOLD: z.coerce.number().default(0.3),
 
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_AUTH_TOKEN: z.string().optional(),
