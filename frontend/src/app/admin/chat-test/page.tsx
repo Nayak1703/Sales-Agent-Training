@@ -205,8 +205,11 @@ export default function ChatTestPage() {
       ) : null}
 
       {/* Conversation */}
-      <div className="card-surface flex h-[60vh] min-h-[480px] flex-col overflow-hidden rounded-2xl">
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-5">
+      <div className="card-surface flex h-[78vh] min-h-[560px] flex-col overflow-hidden rounded-2xl">
+        <div
+          ref={scrollRef}
+          className="chat-scroll flex-1 overflow-y-auto px-5 py-5"
+        >
           {turns.length === 0 ? (
             <EmptyState />
           ) : (

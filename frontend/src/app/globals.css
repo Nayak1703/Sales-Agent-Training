@@ -103,6 +103,26 @@ body {
   );
 }
 
+/* Thin scrollbar for the chat playground. Firefox uses scrollbar-width;
+   WebKit needs ::-webkit-scrollbar styles. */
+.chat-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+.chat-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.chat-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.chat-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+}
+.chat-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.25);
+}
+
 /* Focus ring tuned for dark theme. */
 *:focus-visible {
   outline: 2px solid var(--color-moto-blue);
