@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { AdminShell } from "@/components/admin-shell";
 import { api, ApiError } from "@/lib/api";
 
@@ -332,6 +333,7 @@ function AssistantBubble({
       <div className="max-w-[80%] flex-1 min-w-0">
         <div className="rounded-2xl rounded-tl-md border border-white/5 bg-white/3 px-4 py-2.5 text-sm text-mute-100">
           <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
             components={{
               p: ({ ...props }) => (
                 <p className="mb-2 last:mb-0 leading-relaxed" {...props} />
@@ -347,6 +349,34 @@ function AssistantBubble({
               ),
               code: ({ ...props }) => (
                 <code className="rounded bg-white/5 px-1 py-0.5 text-xs" {...props} />
+              ),
+              // Tables are wider than the chat bubble — wrap in a horizontal
+              // scroller so the page layout doesn't blow out on small viewports.
+              table: ({ ...props }) => (
+                <div className="my-3 -mx-1 overflow-x-auto rounded-lg border border-white/10">
+                  <table
+                    className="min-w-full border-collapse text-xs"
+                    {...props}
+                  />
+                </div>
+              ),
+              thead: ({ ...props }) => (
+                <thead className="bg-white/5 text-mute-200" {...props} />
+              ),
+              th: ({ ...props }) => (
+                <th
+                  className="whitespace-nowrap border-b border-white/10 px-3 py-2 text-left font-semibold"
+                  {...props}
+                />
+              ),
+              td: ({ ...props }) => (
+                <td
+                  className="border-b border-white/5 px-3 py-2 align-top"
+                  {...props}
+                />
+              ),
+              tr: ({ ...props }) => (
+                <tr className="hover:bg-white/[0.02]" {...props} />
               ),
             }}
           >

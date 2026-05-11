@@ -36,8 +36,16 @@ Intent rules:
 - objection_handling : the agent describes customer pushback / a sales scenario and wants help replying.
                   Examples: "client bol raha hai usse pasand nahi aaya", "customer says it's expensive",
                   "wo Samsung dikha raha hai", "customer wants a discount"
-- smalltalk     : greetings, thanks, goodbyes, identity questions like "who are you" / "what can you do".
-                  Examples: "hi", "good morning", "thanks", "bye", "ok", "tum kaun ho"
+- smalltalk     : greetings, thanks, goodbyes, identity questions like "who are you" / "what can you do",
+                  AND any message that is the agent correcting, contradicting, or disagreeing with your
+                  previous reply — even when their correction mentions a product or fact.
+                  Examples: "hi", "good morning", "thanks", "bye", "ok", "tum kaun ho",
+                  "that's wrong", "no it's X not Y", "actually it is Motorola Edge 70 not 50",
+                  "galat hai", "nahin yeh sahi nahi hai".
+                  The deciding factor is the *speech act*: pointing out an error is smalltalk,
+                  asking a new product question is product_info. If the message both corrects AND
+                  asks a fresh question, prefer smalltalk so the bot can acknowledge the correction
+                  first.
 - capabilities  : the agent is asking WHICH PRODUCTS / HOW MANY products / WHAT TOPICS are in your
                   training material. They want a scope/coverage answer, not a feature answer.
                   Examples: "what motorola products do you know about", "how many phones are you
