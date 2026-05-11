@@ -5,9 +5,10 @@
 > **Status:** ✅ Demo-ready (localhost). 47 commits on `main`. Built solo, ~5 working days.
 
 **Live docs in this repo:**
-- [`mvp-plan.md`](mvp-plan.md) — full architecture spec (RAG pipeline, schema, AI reliability layer)
-- [`progress.md`](progress.md) — what's done · what's left · daily log
-- [`setup.md`](setup.md) — operator checklist for the optional Meta WhatsApp step
+- [`docs/mvp-plan.md`](docs/mvp-plan.md) — full architecture spec (RAG pipeline, schema, AI reliability layer)
+- [`docs/DEPLOY-DOKPLOY.md`](docs/DEPLOY-DOKPLOY.md) — production deploy plan (Dokploy + EC2 + RDS)
+- [`docs/LOCAL-DEV-AGAINST-PROD.md`](docs/LOCAL-DEV-AGAINST-PROD.md) — run local backend/frontend against prod data via SSH tunnel
+- [`docs/setup.md`](docs/setup.md) — operator checklist for the optional Meta WhatsApp step
 
 ---
 
@@ -52,7 +53,7 @@ Refusal templates are localised (English / Hinglish / Devanagari Hindi). Soft-fa
 - `POST /api/user/me/whatsapp/ping` dispatches the approved utility template to open Meta's 24-hour conversation window.
 - Dev fallback: with no Meta credentials configured, every "send" logs to backend instead of calling Graph — so the **whole pipeline runs end-to-end without ngrok / Meta** during development.
 
-The Meta credential setup itself is the only thing left for a real-phone WhatsApp demo. See [`setup.md` §1](setup.md).
+The Meta credential setup itself is the only thing left for a real-phone WhatsApp demo. See [`docs/setup.md` §1](docs/setup.md).
 
 ---
 
@@ -90,7 +91,7 @@ docker compose up -d
 # 3. Install + migrate + seed admin
 cd backend
 cp .env.example .env
-# → open backend/.env and paste your OPENROUTER_API_KEY (see setup.md §1)
+# → open backend/.env and paste your OPENROUTER_API_KEY (see docs/setup.md §1)
 npm install
 npx prisma migrate deploy
 npm run seed
@@ -175,9 +176,11 @@ motorola/
 │        ├─ page.tsx               # module list + Ping me button
 │        └─ modules/[id]/          # reader + quiz UI
 ├─ docker-compose.yml              # postgres / qdrant / redis services
-├─ mvp-plan.md                     # full architecture (RAG, AI reliability, schema)
-├─ progress.md                     # what's done / what's left / daily log
-├─ setup.md                        # operator checklist (Meta WhatsApp + ngrok)
+├─ docs/
+│  ├─ mvp-plan.md                  # full architecture (RAG, AI reliability, schema)
+│  ├─ DEPLOY-DOKPLOY.md            # production deploy plan
+│  ├─ LOCAL-DEV-AGAINST-PROD.md    # local dev pointed at prod data
+│  └─ setup.md                     # operator checklist (Meta WhatsApp + ngrok)
 └─ README.md                       # this file
 ```
 
@@ -186,7 +189,7 @@ motorola/
 ## What's NOT in this MVP (deliberately)
 
 - **AWS / Vercel / Qdrant Cloud / domain** — running everything on Docker locally for the demo.
-- **Real WhatsApp transport** — code is fully wired but Meta's app + template-approval is the operator's external arrangement (`setup.md`). The bot itself works in `/admin/chat-test` without any of this.
+- **Real WhatsApp transport** — code is fully wired but Meta's app + template-approval is the operator's external arrangement (`docs/setup.md`). The bot itself works in `/admin/chat-test` without any of this.
 - **Section URL ingestion** (YouTube / Drive / web scrapers) — links shown to agents as preview cards but content not embedded into the KB.
 - **Voice quizzes** (STT + TTS) — interface left clean for Phase 2.
 - **WhatsApp image Q&A** — text-only for MVP.
@@ -196,7 +199,7 @@ motorola/
 - **X-Hub-Signature-256 HMAC** verification on the WhatsApp webhook.
 - **Reranker** (Cohere / `bge-reranker-base`) on top of Qdrant.
 
-Everything above is explicitly captured in [`progress.md`](progress.md) under "Phase 2 backlog".
+Everything above was tracked under "Phase 2 backlog" in the now-removed `progress.md`.
 
 ---
 

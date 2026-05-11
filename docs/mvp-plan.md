@@ -2,7 +2,7 @@
 
 > **Goal:** A web platform where Motorola admins onboard sales agents, build AI-assisted training modules (text, video, PDF, PPT, images), test agents with quizzes, and let agents chat with a WhatsApp bot trained on the same knowledge base. Mobile-first, multi-language, scalable.
 
-> **Time budget:** 5 days solo (revised 2026-05-06 from 3 days when we added AI-assisted module generation to MVP scope). Read **Section 0** below for what's in vs. deferred. **Live setup checklist for the operator:** [setup.md](setup.md). **Live progress tracker:** [progress.md](progress.md).
+> **Time budget:** 5 days solo (revised 2026-05-06 from 3 days when we added AI-assisted module generation to MVP scope). Read **Section 0** below for what's in vs. deferred. **Live setup checklist for the operator:** [setup.md](setup.md).
 
 ---
 
@@ -38,7 +38,7 @@
 - Hero photo upload widget (MVP accepts a pasted URL).
 - Auto-update KB when a Source is replaced/edited (MVP requires admin to delete + re-upload).
 
-> **Day-by-day breakdown:** see [progress.md](progress.md) §"Daily Log" and the per-step checklists. Section 4 below was written for the original 3-day plan and stays for reference; the active plan-of-record is progress.md.
+> Section 4 below was written for the original 3-day plan and stays for reference only.
 
 ---
 
@@ -128,7 +128,8 @@ motorola/
 │
 ├── docker-compose.yml        # postgres + qdrant + redis + backend + frontend
 ├── README.md
-└── mvp-plan.md               # this file
+└── docs/
+    └── mvp-plan.md           # this file
 ```
 
 ---
@@ -272,7 +273,7 @@ model RagEval {
 
 ## Section 4 — Day-by-Day, Hour-by-Hour Plan
 
-> ⚠️ **Reference only.** This section was authored for the original 3-day plan. Scope was expanded to 5 days on 2026-05-06 (auto-generated sections + a more deliberate frontend wizard). For the live breakdown, see [progress.md](progress.md). The architectural decisions below (deps, stack, AI pipeline) are still correct.
+> ⚠️ **Reference only.** This section was authored for the original 3-day plan. Scope was expanded to 5 days on 2026-05-06 (auto-generated sections + a more deliberate frontend wizard). The architectural decisions below (deps, stack, AI pipeline) are still correct.
 
 ### **DAY 1 — Foundations + Admin + Ingestion**
 
@@ -781,4 +782,4 @@ That's it. No global installs needed beyond Docker.
 
 ---
 
-*End of plan-of-record. **For the live day-by-day breakdown and current state, see [progress.md](progress.md).** Section 4 below was written for the original 3-day plan; it remains for reference but the active checklist is in progress.md.*
+*End of plan-of-record. Section 4 below was written for the original 3-day plan; it remains for reference only.*
