@@ -167,6 +167,38 @@ async function replyToSmalltalk(
   return reply;
 }
 
+/**
+ * Capabilities reply — listing what's actually in the KB. Deterministic,
+ * no retrieval, no LLM. Looks up Module rows so the answer stays in sync
+ * with whatever admins have actually loaded.
+ */
+async function replyToCapabilities(language: Language): Promise<string> {
+  const modules = await prisma.trainingModule.findMany({
+    select: { title: true, productName: true },
+    orderBy: { createdAt: "asc" },
+  });
+
+  if (modules.length === 0) {
+    if (language === "deva-hindi") {
+      return "अभी कोई product training लोड नहीं है। Admin से module publish करवाओ।";
+    }
+    if (language === "hinglish") {
+      return "Abhi koi product training load nahi hai. Admin ko module add karne ke liye boliye.";
+    }
+    return "I don't have any product training loaded yet. Ask an admin to add a module first.";
+  }
+
+  const bullets = modules.map((m) => `• ${m.title}`).join("\n");
+
+  if (language === "deva-hindi") {
+    return `मैं इन Motorola modules के बारे में बता सकता हूँ:\n${bullets}\n\nइनमें से किसी के भी features, specs, demos, या customer objections के बारे में पूछो।`;
+  }
+  if (language === "hinglish") {
+    return `Main in Motorola modules ke baare mein bata sakta hoon:\n${bullets}\n\nInme se kisi ke bhi features, specs, demos, ya customer objections ke baare mein poochho.`;
+  }
+  return `I can help with these Motorola modules:\n${bullets}\n\nAsk me about any of them — features, specs, demos, or how to handle customer objections.`;
+}
+
 async function loadHistory(userId: string) {
   const rows = await prisma.chatMessage.findMany({
     where: { userId },
@@ -245,6 +277,20 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
       t0,
       reply,
       intent: "smalltalk",
+      language: cls.language,
+      refused: false,
+      retrievalMax: null,
+      contextSources: [],
+    });
+  }
+  if (cls.intent === "capabilities") {
+    const reply = await replyToCapabilities(cls.language);
+    return finalize({
+      input,
+      userId,
+      t0,
+      reply,
+      intent: "capabilities",
       language: cls.language,
       refused: false,
       retrievalMax: null,

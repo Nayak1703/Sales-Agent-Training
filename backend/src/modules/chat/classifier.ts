@@ -9,6 +9,7 @@ const ClassifySchema = z.object({
     "product_info",
     "objection_handling",
     "smalltalk",
+    "capabilities",
     "unknown",
   ]),
   /** Self-contained version of the question with pronouns resolved against history. */
@@ -24,7 +25,7 @@ const SYSTEM = `You analyse incoming sales-training chat messages from Motorola 
 Reply with STRICT JSON:
 {
   "language": "en" | "hinglish" | "deva-hindi",
-  "intent": "product_info" | "objection_handling" | "smalltalk" | "unknown",
+  "intent": "product_info" | "objection_handling" | "smalltalk" | "capabilities" | "unknown",
   "standaloneQuery": "Self-contained version of the agent's question, with pronouns resolved against any prior turns",
   "productHint": "Product name mentioned or implied, or null"
 }
@@ -35,8 +36,15 @@ Intent rules:
 - objection_handling : the agent describes customer pushback / a sales scenario and wants help replying.
                   Examples: "client bol raha hai usse pasand nahi aaya", "customer says it's expensive",
                   "wo Samsung dikha raha hai", "customer wants a discount"
-- smalltalk     : greetings, thanks, goodbyes, "are you there?", etc.
-                  Examples: "hi", "good morning", "thanks", "bye", "ok"
+- smalltalk     : greetings, thanks, goodbyes, identity questions like "who are you" / "what can you do".
+                  Examples: "hi", "good morning", "thanks", "bye", "ok", "tum kaun ho"
+- capabilities  : the agent is asking WHICH PRODUCTS / HOW MANY products / WHAT TOPICS are in your
+                  training material. They want a scope/coverage answer, not a feature answer.
+                  Examples: "what motorola products do you know about", "how many phones are you
+                  trained on", "konse phones ki training hai", "kya kya products ke baare mein bata
+                  sakte ho", "list the modules you have", "what's in your knowledge base".
+                  Distinguish from smalltalk: "what can you do" is smalltalk (identity); "which
+                  products do you cover" is capabilities (scope).
 - unknown       : off-topic, vague, or unrelated to product training (e.g. "what is the price of iPhone?",
                   "tell me a joke", "weather kaisa hai")
 

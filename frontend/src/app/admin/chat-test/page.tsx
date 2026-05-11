@@ -367,7 +367,9 @@ function MetaRow({ meta }: { meta: ChatResponse }) {
         ? "text-amber-300"
         : meta.intent === "smalltalk"
           ? "text-emerald-300"
-          : "text-mute-400";
+          : meta.intent === "capabilities"
+            ? "text-violet-300"
+            : "text-mute-400";
 
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-mute-500">
