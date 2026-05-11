@@ -60,8 +60,34 @@ export async function extract(input: ExtractInput): Promise<string> {
 }
 
 async function extractPdf(buf: Buffer): Promise<string> {
-  const result = await pdfParse(buf);
-  return normalise(result.text ?? "");
+  const parsed = await pdfParse(buf);
+  const text = normalise(parsed.text ?? "");
+  const numPages = parsed.numpages || 1;
+
+  // Image-only PDFs (scanned docs, slide exports) return only stray glyphs
+  // from embedded fonts — pdf-parse has no OCR. Detect via alpha-char density
+  // and fall back to per-page rendering + Tesseract.
+  const alphaCount = (text.match(/[a-zA-Z]/g) ?? []).length;
+  if (alphaCount >= numPages * 50) return text;
+
+  logger.info(
+    { numPages, alphaCount },
+    "pdf has no usable text layer — falling back to per-page OCR",
+  );
+  return ocrPdfPages(buf);
+}
+
+async function ocrPdfPages(buf: Buffer): Promise<string> {
+  const { pdf } = await import("pdf-to-img");
+  const document = await pdf(buf, { scale: 2 });
+
+  const pageTexts: string[] = [];
+  for await (const image of document) {
+    const ocr = await Tesseract.recognize(image, "eng");
+    pageTexts.push(ocr.data.text ?? "");
+  }
+
+  return normalise(pageTexts.join("\n\n"));
 }
 
 async function extractDocx(buf: Buffer): Promise<string> {

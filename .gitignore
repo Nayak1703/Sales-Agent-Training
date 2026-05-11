@@ -45,6 +45,9 @@ backend/seeds/
 # Coverage
 coverage/
 
+# Tesseract.js auto-downloads OCR training data at runtime — don't commit it
+*.traineddata
+
 # Prisma
 backend/prisma/migrations/dev.db*
 
