@@ -282,7 +282,7 @@ function AgentForm() {
       setStep("code");
       if (res.devCode) {
         setDevCode(res.devCode);
-        setInfo("OTP sent. Dev mode — code shown below for convenience.");
+        setInfo("OTP shown below — no SMS provider configured.");
       } else {
         setInfo("OTP sent to your phone.");
       }
@@ -351,11 +351,11 @@ function AgentForm() {
         className={`${inputClass()} h-12 text-center text-xl tracking-[0.4em] font-semibold`}
       />
       <p className="mt-1.5 text-xs text-mute-500">Sent to {phone}.</p>
-      {/* DEV-ONLY: show OTP on-screen so tester doesn't need backend logs */}
+      {/* Shown whenever the backend returns devCode (i.e. no Twilio configured). */}
       {devCode ? (
         <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center">
           <p className="text-[10px] font-medium uppercase tracking-widest text-emerald-400">
-            Dev Mode — Your OTP
+            Your OTP
           </p>
           <p className="mt-1 text-2xl font-bold tracking-[0.5em] text-emerald-300">
             {devCode}

@@ -37,9 +37,10 @@ export async function requestOtp(req: Request, res: Response, next: NextFunction
   try {
     const { phone } = RequestOtpDto.parse(req.body);
     const result = await authService.requestUserOtp(phone);
-    // In dev mode, surface the OTP in the response so the tester doesn't
-    // need to dig through backend terminal logs. Never in production.
-    if (env.NODE_ENV === "development" && result?.devCode) {
+    // The service returns devCode whenever Twilio isn't configured (any
+    // env). Pass it through so the frontend can show it on-screen — without
+    // this, a Twilio-less deployment would be unreachable.
+    if (result?.devCode) {
       res.json({ ok: true, devCode: result.devCode });
     } else {
       res.json({ ok: true });

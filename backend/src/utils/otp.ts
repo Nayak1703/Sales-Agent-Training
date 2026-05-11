@@ -24,7 +24,12 @@ export function generateOtp(): string {
  *
  * Dispatch:
  *   - Twilio (if env credentials present) — Phase 2 wiring.
- *   - Console fallback (dev) — printed via the structured logger.
+ *   - Console fallback — printed via the structured logger.
+ *
+ * Return value: the raw `devCode` is returned whenever Twilio is NOT
+ * configured, so the frontend can show it on-screen. Without it, a
+ * Twilio-less deployment would be unreachable. As soon as real Twilio
+ * creds are present, devCode is dropped from the response.
  */
 export async function createAndSendOtp(phone: string): Promise<{ devCode?: string }> {
   const code = generateOtp();
@@ -34,19 +39,20 @@ export async function createAndSendOtp(phone: string): Promise<{ devCode?: strin
 
   await dispatchOtp(phone, code);
 
-  // Return the raw code in dev so the frontend can show it on-screen for
-  // testers. Never returned in production — the route handler also guards.
-  return env.NODE_ENV === "development" ? { devCode: code } : {};
+  return hasTwilio() ? {} : { devCode: code };
+}
+
+function hasTwilio(): boolean {
+  return Boolean(
+    env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_VERIFY_SID,
+  );
 }
 
 async function dispatchOtp(phone: string, code: string) {
-  const hasTwilio =
-    env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_VERIFY_SID;
-
-  if (!hasTwilio) {
+  if (!hasTwilio()) {
     logger.info(
       { phone, code, channel: "console-fallback" },
-      `🔐 DEV OTP — phone=${phone} code=${code} (no Twilio configured)`,
+      `🔐 OTP — phone=${phone} code=${code} (no Twilio configured)`,
     );
     return;
   }
