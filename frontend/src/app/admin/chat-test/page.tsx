@@ -9,6 +9,8 @@ import {
   User as UserIcon,
   Filter,
   X,
+  Copy,
+  Check,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -44,6 +46,10 @@ export default function ChatTestPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Distinguishes the very first scroll-to-bottom (after localStorage hydration)
+  // from subsequent ones. Initial uses behavior:"auto" so it lands instantly;
+  // later messages use "smooth" so they feel chatty.
+  const firstScrollRef = useRef(true);
 
   // Restore from localStorage so refreshes AND tab-closes don't lose the
   // thread. Chat persists indefinitely until the operator clicks Clear,
@@ -65,11 +71,18 @@ export default function ChatTestPage() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
   }, [turns]);
 
-  // Autoscroll to the latest message.
+  // Autoscroll to the latest message. Defer to rAF so we run after the
+  // markdown finishes laying out — without this, scrollHeight is measured
+  // before tables / tall replies expand and we land short of the bottom on
+  // reload.
   useEffect(() => {
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
+    if (turns.length === 0) return;
+    const behavior = firstScrollRef.current ? "auto" : "smooth";
+    firstScrollRef.current = false;
+    requestAnimationFrame(() => {
+      const el = scrollRef.current;
+      if (!el) return;
+      el.scrollTo({ top: el.scrollHeight, behavior });
     });
   }, [turns, busy]);
 
@@ -150,6 +163,13 @@ export default function ChatTestPage() {
             <Filter size={12} />
             {productHint.trim() ? `Filter: ${productHint.trim()}` : "Filter"}
           </button>
+          {turns.length > 0 ? (
+            <CopyButton
+              getText={() => exportChatToText(turns)}
+              label="Copy chat"
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 text-xs font-medium text-mute-400 transition-colors hover:border-white/20 hover:text-mute-50"
+            />
+          ) : null}
           {turns.length > 0 ? (
             <button
               type="button"
@@ -301,7 +321,12 @@ export default function ChatTestPage() {
 
 function UserBubble({ text }: { text: string }) {
   return (
-    <div className="flex items-start gap-2 justify-end">
+    <div className="group flex items-start gap-2 justify-end">
+      <CopyButton
+        getText={() => text}
+        iconOnly
+        className="mt-1 inline-flex size-7 items-center justify-center rounded-md text-mute-500 opacity-0 transition-opacity hover:bg-white/5 hover:text-mute-50 group-hover:opacity-100 focus:opacity-100"
+      />
       <div className="max-w-[78%] rounded-2xl rounded-tr-md bg-moto-blue/15 px-4 py-2.5 text-sm text-mute-50">
         <p className="whitespace-pre-wrap leading-relaxed">{text}</p>
       </div>
@@ -320,7 +345,7 @@ function AssistantBubble({
   meta: ChatResponse;
 }) {
   return (
-    <div className="flex items-start gap-2">
+    <div className="group flex items-start gap-2">
       <span
         className={`mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-white/10 ${
           meta.refused
@@ -383,13 +408,13 @@ function AssistantBubble({
             {text}
           </ReactMarkdown>
         </div>
-        <MetaRow meta={meta} />
+        <MetaRow meta={meta} text={text} />
       </div>
     </div>
   );
 }
 
-function MetaRow({ meta }: { meta: ChatResponse }) {
+function MetaRow({ meta, text }: { meta: ChatResponse; text: string }) {
   const intentColor =
     meta.intent === "product_info"
       ? "text-moto-blue"
@@ -434,8 +459,72 @@ function MetaRow({ meta }: { meta: ChatResponse }) {
           </span>
         </>
       ) : null}
+      <CopyButton
+        getText={() => text}
+        iconOnly
+        className="ml-auto inline-flex size-6 items-center justify-center rounded-md text-mute-500 opacity-0 transition-opacity hover:bg-white/5 hover:text-mute-50 group-hover:opacity-100 focus:opacity-100"
+      />
     </div>
   );
+}
+
+/* ---------- Copy helpers ---------- */
+
+function CopyButton({
+  getText,
+  label,
+  iconOnly,
+  className,
+}: {
+  getText: () => string;
+  label?: string;
+  iconOnly?: boolean;
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  async function onClick() {
+    try {
+      await navigator.clipboard.writeText(getText());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard API can fail in non-secure contexts. Silently swallow —
+      // worst case the user notices the absent "Copied" feedback.
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={copied ? "Copied" : label ?? "Copy"}
+      className={className}
+    >
+      {copied ? <Check size={iconOnly ? 12 : 12} /> : <Copy size={iconOnly ? 12 : 12} />}
+      {iconOnly ? null : <span>{copied ? "Copied" : label ?? "Copy"}</span>}
+    </button>
+  );
+}
+
+function exportChatToText(turns: Turn[]): string {
+  return turns
+    .map((t) => {
+      if (t.role === "user") return `User: ${t.text}`;
+      const m = t.meta;
+      const tags = [
+        m.intent,
+        m.language,
+        m.retrievalMax !== null ? `retMax ${m.retrievalMax.toFixed(2)}` : null,
+        `${m.latencyMs}ms`,
+        m.refused ? "refused" : null,
+        m.contextSources.length > 0
+          ? `${m.contextSources.length} source${m.contextSources.length === 1 ? "" : "s"}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return `Bot: ${t.text}\n[${tags}]`;
+    })
+    .join("\n\n");
 }
 
 function SuggestionChip({

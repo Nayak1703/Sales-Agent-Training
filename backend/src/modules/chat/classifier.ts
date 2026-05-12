@@ -14,8 +14,13 @@ const ClassifySchema = z.object({
   ]),
   /** Self-contained version of the question with pronouns resolved against history. */
   standaloneQuery: z.string().min(1),
-  /** Product mentioned (or implied via prior turns). null if none. */
-  productHint: z.string().nullable().optional(),
+  /**
+   * Every product the agent is asking about, in expanded official form.
+   * - Single-product question → one element.
+   * - Comparison / collective ("these phones") → all referenced products.
+   * - Generic question with no product anchor → [].
+   */
+  productHints: z.array(z.string()).default([]),
 });
 
 export type ClassifyResult = z.infer<typeof ClassifySchema>;
@@ -27,11 +32,16 @@ Reply with STRICT JSON:
   "language": "en" | "hinglish" | "deva-hindi",
   "intent": "product_info" | "objection_handling" | "smalltalk" | "capabilities" | "unknown",
   "standaloneQuery": "Self-contained version of the agent's question, with pronouns resolved against any prior turns",
-  "productHint": "Product name mentioned or implied, or null"
+  "productHints": ["Every product the agent is asking about, in expanded official form. Empty array if none."]
 }
 
 Intent rules:
-- product_info  : questions about product features, specs, comparisons, how-to-demo, pricing.
+- product_info  : questions about product features, specs, comparisons, how-to-demo, pricing,
+                  AND recommendation / ranking queries that ask the bot to pick or rank
+                  products based on a criterion. The criterion can be budget, performance,
+                  camera, battery, "best overall", or a use case ("for gaming", "for elders").
+                  Recommendation queries are still product_info because answering them
+                  requires the same product facts.
                   This INCLUDES comparison requests across multiple products even when the
                   agent refers to them collectively ("compare all these", "all of them",
                   "in en sabhi mein", "these products") — that's still asking about
@@ -39,10 +49,19 @@ Intent rules:
                   Examples: "battery kitni hai?", "tell me about the camera",
                   "ye model ke baare mein batao", "specs", "compare all phones on price
                   battery camera", "give me a comparison table of these products",
-                  "in en sabhi mein konsa best hai".
-- objection_handling : the agent describes customer pushback / a sales scenario and wants help replying.
+                  "in en sabhi mein konsa best hai", "which one should I buy",
+                  "if budget is not an issue what should I get", "best phone for gaming",
+                  "rank them by camera", "konsa lena chahiye", "kya buy karna chahiye",
+                  "recommend me one".
+- objection_handling : the agent describes a SPECIFIC customer/client speaking or behaving, and wants
+                  a ready-to-speak reply. The message MUST reference a customer, client, buyer, or
+                  third-person subject (he/she/they/wo/yeh customer). A message that ONLY frames the
+                  agent's own constraint ("I have tight budget", "main ke paas paisa kam hai",
+                  "budget tight hai") with NO explicit customer reference is product_info recommendation,
+                  NOT objection_handling — the agent is asking which phone to recommend, not how to
+                  rebut a customer.
                   Examples: "client bol raha hai usse pasand nahi aaya", "customer says it's expensive",
-                  "wo Samsung dikha raha hai", "customer wants a discount"
+                  "wo Samsung dikha raha hai", "customer wants a discount", "buyer is comparing with Nord 5".
 - smalltalk     : greetings, thanks, goodbyes, identity questions like "who are you" / "what can you do",
                   AND any message that is the agent correcting, contradicting, or disagreeing with your
                   previous reply — even when their correction mentions a product or fact.
@@ -103,6 +122,12 @@ find without prior context. Apply ALL of these enrichments:
        "Compare the cameras of Motorola Edge 70 Pro, moto g67 power 5G, and Motorola Edge
        60 Pro 5G". This is critical — without the expansion, retrieval gets a vague query
        and the LLM can't tell which products to answer about.
+     - Implicit recommendation: even when the user doesn't say "these", they may be
+       continuing the thread — e.g. after a comparison table, "what should I buy if
+       budget is not an issue?" still refers to the same products. Expand to
+       "Given Motorola Edge 70 Pro, moto g67 power 5G, and Motorola Edge 60 Pro 5G,
+       which should I buy if budget is not an issue?" so retrieval pulls chunks for
+       every candidate.
 
   2. Expand product nicknames / abbreviations to the official product name as Motorola markets it. The
      KB content uses full marketing names, so retrieval is much better with the expanded form. Examples:
@@ -119,8 +144,32 @@ find without prior context. Apply ALL of these enrichments:
 
   4. Keep the original language style (don't translate Hinglish to English), just expand abbreviations.
 
-For productHint: extract the product name if mentioned, in its EXPANDED official form ("Motorola Edge
-70 Pro", not "moto edge 70"). null if generic.`;
+For productHints: list EVERY product the agent is asking about, each in its EXPANDED official form
+("Motorola Edge 70 Pro", not "moto edge 70"). Rules:
+  - Single-product question ("tell me about Edge 70 Pro") → ["Motorola Edge 70 Pro"].
+  - Comparison / collective reference ("compare these phones", "all of them", "in en sabhi mein",
+    "these products", "all these", "all your phones"):
+      Step 1: find the most recent assistant turn that listed products (typically a capabilities
+              reply with a bulleted list).
+      Step 2: count the products in that list.
+      Step 3: productHints MUST contain exactly that count, with every product included verbatim.
+              If the list had 3 products, productHints has 3 entries — never 2, never 1.
+      This is non-negotiable. Downstream retrieval does one Qdrant lookup per entry in this array,
+      so any product you omit becomes invisible to the LLM and silently dropped from the comparison.
+
+      Worked example. If the assistant's previous turn says:
+        "I can help with these Motorola modules:
+         - Motorola Edge 70 Pro — Stunning Night Photography
+         - moto g67 power 5G — Retail Sales & Support Knowledge Base
+         - Motorola Edge 60 Pro 5G — Retail Sales & Support Knowledge Base"
+      and the user replies "compare these on camera",
+      then productHints MUST be:
+        ["Motorola Edge 70 Pro", "moto g67 power 5G", "Motorola Edge 60 Pro 5G"]
+      — exactly three entries. Returning two is a bug.
+
+  - Generic question with no product anchor ("what's the best battery phone?") → [].
+  - Pure smalltalk / capabilities / unknown → [].
+  - Never invent products that don't exist in the conversation history.`;
 
 type HistoryTurn = { role: "user" | "assistant"; content: string };
 
@@ -165,7 +214,7 @@ export async function classify(
       language: detectLanguageFallback(message),
       intent: "unknown",
       standaloneQuery: message,
-      productHint: null,
+      productHints: [],
     };
   }
 

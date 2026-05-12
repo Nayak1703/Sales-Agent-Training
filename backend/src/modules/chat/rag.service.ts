@@ -75,6 +75,15 @@ Each chunk header is tagged with its [product: NAME]. How to use the tags:
   chunks for at least 2 of the products being compared, answer with what you have and
   honestly note which products you couldn't find data for.
 
+- RECOMMENDATION / RANKING question (agent asks "what should I buy?", "which is best?",
+  "if budget is not an issue what would you suggest?", "rank them by camera", "konsa lena
+  chahiye"): treat this as comparison + a decision. Compare the products on the criterion
+  the agent mentioned (or "overall" if none stated), then pick ONE clear recommendation,
+  explain why in 2-3 sentences using facts from chunks, and mention the runner-up. Don't
+  refuse — agents need a confident pick. If they didn't specify a criterion, default:
+  budget-no-object → recommend the premium/flagship product; tight budget → recommend
+  the value pick; "for gaming" → fastest chipset; "for camera" → best camera spec; etc.
+
 Only say "I don't have that yet" (in one short sentence, in the agent's language) if the context is
 GENUINELY off-topic — i.e. zero chunks for any of the products the agent asked about, AND no chunks
 that could plausibly answer the question.
@@ -93,7 +102,13 @@ Hard rules:
 - Plain customer-friendly language. No jargon-dump.
 - No prefatory filler ("Sure!", "Great question!", "Based on the context").
 - Reply in the SAME language and script the agent used (English / Hinglish / Devanagari Hindi),
-  even if the source content is English.`;
+  even if the source content is English.
+- Cite your source at the END of the reply on a new line, in this exact format:
+    _Source: <productName1>, <productName2>_
+  Use the PRODUCT NAMES (look at the "product: ..." field in each chunk header) from
+  the chunks you actually drew facts from — NOT the "source: ..." field, which is just
+  an opaque filename. One line, italicised with underscores, comma-separated, no
+  bullets. Don't put inline citations in the body — only one trailing line.`;
 
 const SMALLTALK_SYSTEM = `${BOT_IDENTITY}
 
@@ -232,27 +247,117 @@ async function replyToCapabilities(language: Language): Promise<string> {
 }
 
 /**
- * Map the classifier's colloquial productHint (e.g. "Edge 70 Pro",
+ * Pull bullet lines from a markdown-style assistant message. Capabilities
+ * replies use `- ` bullets so this matches them; ignores empty bullets.
+ */
+function extractBulletsFromAssistant(content: string): string[] {
+  const out: string[] = [];
+  for (const line of content.split("\n")) {
+    const m = line.match(/^\s*[-•*]\s+(.+?)\s*$/);
+    if (m && m[1].trim().length > 0) out.push(m[1].trim());
+  }
+  return out;
+}
+
+/** Comparison / collective / recommendation references that should trigger history-augmentation. */
+const COLLECTIVE_PATTERN =
+  /\b(compar(e|ison|ing)|vs\b|versus|all of (them|these|your)|all (phones|models|products)|these (phones|products|models|ke|wale)|sabhi|sab\b|in en sabhi|of all (these|the)?|(which|what|konsa|kaunsa)\s+(one|phone|model|product)?\s*(should|do you|would you|to|chahiye|lena|buy|recommend|suggest)|recommend|suggest|rank|(is|the)\s+best\b|\bbest\s+(one|phone|model|product|for|to)\b|budget (is|isn't|not)|if (budget|price))/i;
+
+/**
+ * If the user's message has a collective/comparison signal, supplement the
+ * classifier's productHints in two ways (in priority order):
+ *  1. Bullet contents from the most recent assistant turn (e.g. capabilities
+ *     reply just listed the products the user is referring to as "these").
+ *  2. Cold-start fallback: query the DB for every product with at least one
+ *     processed source. This handles the case where the FIRST message of a
+ *     fresh thread is itself a recommendation query ("what should I buy?")
+ *     — there's no prior assistant turn to scrape bullets from, but the bot
+ *     still needs to consider every known product to rank them.
+ *
+ * Deduped union — classifier's hints survive if both sources agree.
+ */
+async function augmentHintsFromHistory(
+  classifierHints: string[],
+  userMessage: string,
+  history: { role: "user" | "assistant"; content: string }[],
+): Promise<string[]> {
+  if (!COLLECTIVE_PATTERN.test(userMessage)) return classifierHints;
+
+  // Source 1: bullets from most recent assistant turn.
+  const lastAssistant = [...history]
+    .reverse()
+    .find((h) => h.role === "assistant");
+  const historyBullets = lastAssistant
+    ? extractBulletsFromAssistant(lastAssistant.content)
+    : [];
+
+  let extras = historyBullets;
+  let source: "history" | "db-fallback" = "history";
+
+  // Source 2: cold-start fallback to DB if history yielded nothing.
+  if (extras.length === 0) {
+    const modules = await prisma.trainingModule.findMany({
+      where: { sources: { some: { status: "processed" } } },
+      select: { productName: true },
+    });
+    extras = Array.from(new Set(modules.map((m) => m.productName)));
+    source = "db-fallback";
+  }
+
+  if (extras.length === 0) return classifierHints;
+
+  const merged = Array.from(new Set([...classifierHints, ...extras]));
+  if (merged.length !== classifierHints.length) {
+    logger.info(
+      {
+        source,
+        classifierCount: classifierHints.length,
+        extrasCount: extras.length,
+        mergedCount: merged.length,
+      },
+      "augmented productHints",
+    );
+  }
+  return merged;
+}
+
+/**
+ * Map each colloquial productHint from the classifier (e.g. "Edge 70 Pro",
  * "moto razr 50") onto an actual stored TrainingModule.productName
  * (e.g. "Motorola Edge 70 Pro") via case-insensitive substring match.
- * Returns the longest-matching stored name, or undefined if nothing
- * plausibly overlaps. Used to filter Qdrant retrieval so similar
- * product names don't shoulder each other out of the top-K.
+ * Hints that don't resolve to anything are dropped. Result is deduplicated
+ * and preserves input order.
+ *
+ * Done in one DB round-trip even for multi-product comparison queries.
  */
-async function resolveProductHintToStoredName(
-  hint: string | null | undefined,
-): Promise<string | undefined> {
-  if (!hint || !hint.trim()) return undefined;
-  const h = hint.trim().toLowerCase();
+async function resolveProductHintsToStoredNames(
+  hints: string[] | undefined,
+): Promise<string[]> {
+  if (!hints || hints.length === 0) return [];
 
   const modules = await prisma.trainingModule.findMany({
     select: { productName: true },
   });
-  // Dedupe — two modules can share a productName.
-  const names = Array.from(new Set(modules.map((m) => m.productName)));
+  const storedNames = Array.from(new Set(modules.map((m) => m.productName)));
+  if (storedNames.length === 0) return [];
 
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const rawHint of hints) {
+    const resolved = matchBestStoredName(rawHint, storedNames);
+    if (resolved && !seen.has(resolved)) {
+      out.push(resolved);
+      seen.add(resolved);
+    }
+  }
+  return out;
+}
+
+function matchBestStoredName(hint: string, storedNames: string[]): string | undefined {
+  if (!hint || !hint.trim()) return undefined;
+  const h = hint.trim().toLowerCase();
   let best: { name: string; score: number } | null = null;
-  for (const name of names) {
+  for (const name of storedNames) {
     const n = name.toLowerCase();
     let score = 0;
     if (n === h) score = Number.POSITIVE_INFINITY;
@@ -264,6 +369,30 @@ async function resolveProductHintToStoredName(
     }
   }
   return best?.name;
+}
+
+/**
+ * Merge per-product Qdrant hit lists into a single ordered list:
+ * - dedupe by chunk identity (productName + chunkIndex + sourceId)
+ * - sort by score descending
+ * - cap to `totalLimit`
+ *
+ * Each input list is already top-K within its product; we don't need to
+ * re-rank within a product, just across products.
+ */
+function mergeHits(lists: SearchHit[][], totalLimit: number): SearchHit[] {
+  const seen = new Set<string>();
+  const merged: SearchHit[] = [];
+  for (const list of lists) {
+    for (const hit of list) {
+      const key = `${hit.payload.sourceId}#${hit.payload.chunkIndex}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(hit);
+    }
+  }
+  merged.sort((a, b) => b.score - a.score);
+  return merged.slice(0, totalLimit);
 }
 
 async function loadHistory(userId: string) {
@@ -381,35 +510,80 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
 
   // 4. Retrieve
   //
-  // When the classifier identifies a productHint, resolve it to a stored
-  // productName via fuzzy match (the hint comes in colloquial form like
-  // "Edge 70 Pro" and Qdrant filters are exact-equality, so we have to map
-  // it to "Motorola Edge 70 Pro" ourselves). If a match resolves AND the
-  // filtered retrieval has enough chunks, we use it — this stops "Edge 70
-  // Pro" queries from being shouldered out of the top-8 by near-identical
-  // "Edge 60 Pro" chunks. If the filter leaves us too sparse, fall back to
-  // unfiltered retrieval so we don't refuse a question where chunks exist
-  // but weren't tagged with that exact productName.
+  // Branch on the number of products the classifier identified, so each
+  // referenced product is guaranteed a fair slice of the context window.
+  // Without this, comparison queries silently drop products whose chunks
+  // happen to embed slightly lower than nearer-named neighbours.
+  //   0 hints  → unfiltered top-N (generic question)
+  //   1 hint   → filtered top-N + fallback to unfiltered if sparse
+  //   2+ hints → per-product retrieval, ceil(N / count) per product, merged
+  const TOTAL_LIMIT = 8;
   let hits: SearchHit[] = [];
   let retrievalMax: number | null = null;
   try {
     const [vec] = await embed([cls.standaloneQuery]);
 
-    const resolvedProductName =
-      input.productHintOverride ??
-      (await resolveProductHintToStoredName(cls.productHint));
+    // Safety net: the classifier sometimes under-counts productHints for
+    // collective references ("compare these phones" → returns only 2 of 3).
+    // For messages with explicit collective/comparison signals, supplement
+    // hints with the bulleted product names from the most recent assistant
+    // turn — that's exactly what "these" refers to. If there's no prior
+    // assistant turn (cold-start recommendation), fall back to all
+    // processed-source products from the DB so we rank across everything.
+    const augmentedHints = await augmentHintsFromHistory(
+      cls.productHints,
+      input.message,
+      history,
+    );
 
-    hits = await searchSimilar(vec, {
-      limit: 8,
-      productName: resolvedProductName,
-    });
+    const overrideName = input.productHintOverride;
+    const resolvedNames = overrideName
+      ? [overrideName]
+      : await resolveProductHintsToStoredNames(augmentedHints);
 
-    if (resolvedProductName && hits.length < env.RETRIEVAL_MIN_CHUNKS) {
-      logger.info(
-        { resolvedProductName, filteredHits: hits.length },
-        "product-filtered retrieval was too sparse — retrying unfiltered",
+    // Per-chunk floor: drop hits below the configured threshold at Qdrant
+    // already, so noisy "Edge 60" chunks for an "Edge 70" question don't
+    // crowd out marginal-but-relevant hits. The global gate at step 5
+    // (retrievalMax + min-chunks) still decides whether to refuse outright.
+    const scoreThreshold = env.RETRIEVAL_CHUNK_THRESHOLD;
+
+    if (resolvedNames.length >= 2) {
+      const perProductLimit = Math.ceil(TOTAL_LIMIT / resolvedNames.length);
+      const perProductHits = await Promise.all(
+        resolvedNames.map((productName) =>
+          searchSimilar(vec, {
+            productName,
+            limit: perProductLimit,
+            scoreThreshold,
+          }),
+        ),
       );
-      hits = await searchSimilar(vec, { limit: 8 });
+      hits = mergeHits(perProductHits, TOTAL_LIMIT);
+      logger.info(
+        {
+          resolvedNames,
+          perProductLimit,
+          perProductCounts: perProductHits.map((h) => h.length),
+          totalHits: hits.length,
+        },
+        "per-product retrieval for comparison query",
+      );
+    } else if (resolvedNames.length === 1) {
+      const productName = resolvedNames[0];
+      hits = await searchSimilar(vec, {
+        limit: TOTAL_LIMIT,
+        productName,
+        scoreThreshold,
+      });
+      if (hits.length < env.RETRIEVAL_MIN_CHUNKS) {
+        logger.info(
+          { productName, filteredHits: hits.length },
+          "single-product filtered retrieval too sparse — retrying unfiltered",
+        );
+        hits = await searchSimilar(vec, { limit: TOTAL_LIMIT, scoreThreshold });
+      }
+    } else {
+      hits = await searchSimilar(vec, { limit: TOTAL_LIMIT, scoreThreshold });
     }
 
     retrievalMax = hits[0]?.score ?? 0;
@@ -500,7 +674,10 @@ ${contextBlock}`;
     const completion = await client.chat.completions.create({
       model: MODELS.chat,
       temperature: 0.3,
-      max_tokens: 400,
+      // 400 was enough for single-spec answers but truncated comparison tables
+      // and ranking lists mid-sentence. 1200 fits a 3-product × ~10-row table
+      // plus a summary plus the trailing source line, with headroom.
+      max_tokens: 1200,
       messages: [
         { role: "system", content: fullSystem },
         ...history.slice(-4).map((h) => ({
