@@ -60,16 +60,24 @@ product is, its key feature(s), and any standout selling points. Don't refuse op
 when the context has relevant chunks about the product being asked about; SYNTHESISE an overview from
 what you have.
 
-Each chunk header is tagged with its [product: NAME]. When the agent asks about a specific product
-(e.g. "Motorola Edge 70 Pro"), focus ONLY on chunks whose product tag matches that product. Ignore
-chunks from other products in the context — they're noisy retrieval neighbours (Edge 60 Pro chunks
-sit next to Edge 70 Pro chunks in embedding space because the model names are nearly identical),
-not evidence of absence. If even ONE chunk for the asked-about product is present, use it; don't
-refuse just because most chunks are from a different product.
+Each chunk header is tagged with its [product: NAME]. How to use the tags:
+
+- SINGLE-PRODUCT question (agent asks about one product, e.g. "Motorola Edge 70 Pro"):
+  focus on chunks whose product tag matches that product. Ignore chunks from other products
+  in the context — they're noisy retrieval neighbours (Edge 60 Pro chunks sit next to Edge
+  70 Pro chunks in embedding space because the model names are nearly identical), not
+  evidence of absence. If even ONE chunk for the asked-about product is present, use it.
+
+- COMPARISON question (agent asks across multiple products — "compare these on camera",
+  "all of them", "in en sabhi mein"): USE chunks from each mentioned product. Build the
+  comparison column by column from the per-product chunks. Do NOT refuse just because the
+  chunks span multiple products — that's exactly the point of a comparison. If you have
+  chunks for at least 2 of the products being compared, answer with what you have and
+  honestly note which products you couldn't find data for.
 
 Only say "I don't have that yet" (in one short sentence, in the agent's language) if the context is
-GENUINELY off-topic — i.e. zero chunks for the asked-about product, AND no chunks that could
-plausibly answer the question.
+GENUINELY off-topic — i.e. zero chunks for any of the products the agent asked about, AND no chunks
+that could plausibly answer the question.
 
 Hard rules:
 - Use ONLY facts present in the context. Do NOT invent specs, prices, or features.
@@ -223,6 +231,41 @@ async function replyToCapabilities(language: Language): Promise<string> {
   return `I can help with these Motorola modules:\n\n${bullets}\n\nAsk me about any of them — features, specs, demos, or how to handle customer objections.`;
 }
 
+/**
+ * Map the classifier's colloquial productHint (e.g. "Edge 70 Pro",
+ * "moto razr 50") onto an actual stored TrainingModule.productName
+ * (e.g. "Motorola Edge 70 Pro") via case-insensitive substring match.
+ * Returns the longest-matching stored name, or undefined if nothing
+ * plausibly overlaps. Used to filter Qdrant retrieval so similar
+ * product names don't shoulder each other out of the top-K.
+ */
+async function resolveProductHintToStoredName(
+  hint: string | null | undefined,
+): Promise<string | undefined> {
+  if (!hint || !hint.trim()) return undefined;
+  const h = hint.trim().toLowerCase();
+
+  const modules = await prisma.trainingModule.findMany({
+    select: { productName: true },
+  });
+  // Dedupe — two modules can share a productName.
+  const names = Array.from(new Set(modules.map((m) => m.productName)));
+
+  let best: { name: string; score: number } | null = null;
+  for (const name of names) {
+    const n = name.toLowerCase();
+    let score = 0;
+    if (n === h) score = Number.POSITIVE_INFINITY;
+    else if (h.includes(n)) score = n.length;
+    else if (n.includes(h)) score = h.length;
+
+    if (score > 0 && (!best || score > best.score)) {
+      best = { name, score };
+    }
+  }
+  return best?.name;
+}
+
 async function loadHistory(userId: string) {
   const rows = await prisma.chatMessage.findMany({
     where: { userId },
@@ -338,23 +381,37 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
 
   // 4. Retrieve
   //
-  // NOTE: we deliberately DON'T pass cls.productHint as a Qdrant filter.
-  // The classifier returns a colloquial form ("Edge 70 Pro") which rarely
-  // matches the admin-typed productName ("Motorola Edge 70 Pro") byte-for-
-  // byte, and Qdrant's `match.value` is exact-equality. Auto-filtering
-  // would zero out perfectly good hits. Semantic search already attends
-  // to the product name in the embedded query.
-  //
-  // We only honour productHintOverride, which is admin-set in the debug
-  // page (where they know the exact stored productName).
+  // When the classifier identifies a productHint, resolve it to a stored
+  // productName via fuzzy match (the hint comes in colloquial form like
+  // "Edge 70 Pro" and Qdrant filters are exact-equality, so we have to map
+  // it to "Motorola Edge 70 Pro" ourselves). If a match resolves AND the
+  // filtered retrieval has enough chunks, we use it — this stops "Edge 70
+  // Pro" queries from being shouldered out of the top-8 by near-identical
+  // "Edge 60 Pro" chunks. If the filter leaves us too sparse, fall back to
+  // unfiltered retrieval so we don't refuse a question where chunks exist
+  // but weren't tagged with that exact productName.
   let hits: SearchHit[] = [];
   let retrievalMax: number | null = null;
   try {
     const [vec] = await embed([cls.standaloneQuery]);
+
+    const resolvedProductName =
+      input.productHintOverride ??
+      (await resolveProductHintToStoredName(cls.productHint));
+
     hits = await searchSimilar(vec, {
       limit: 8,
-      productName: input.productHintOverride,
+      productName: resolvedProductName,
     });
+
+    if (resolvedProductName && hits.length < env.RETRIEVAL_MIN_CHUNKS) {
+      logger.info(
+        { resolvedProductName, filteredHits: hits.length },
+        "product-filtered retrieval was too sparse — retrying unfiltered",
+      );
+      hits = await searchSimilar(vec, { limit: 8 });
+    }
+
     retrievalMax = hits[0]?.score ?? 0;
   } catch (err) {
     logger.error({ err: (err as Error).message }, "retrieval failed — soft refuse");

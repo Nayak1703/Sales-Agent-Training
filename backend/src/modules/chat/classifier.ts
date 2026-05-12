@@ -93,8 +93,16 @@ one Hindi marker word are present.
 For standaloneQuery: rewrite the question into a self-contained search query the embedding retriever can
 find without prior context. Apply ALL of these enrichments:
 
-  1. Resolve pronouns from prior turns. e.g. after the user asked about "Edge 70 Pro", "and battery?"
-     becomes "What is the battery of Motorola Edge 70 Pro?".
+  1. Resolve pronouns AND collective references from prior turns.
+     - Singular: after the user asked about "Edge 70 Pro", "and battery?" becomes
+       "What is the battery of Motorola Edge 70 Pro?".
+     - Collective: "these phones", "all of them", "in en sabhi mein", "all your phones",
+       "these models" — expand to the explicit list of products from the most recent
+       assistant turn. e.g. if the assistant just listed "Motorola Edge 70 Pro, moto g67
+       power 5G, Motorola Edge 60 Pro 5G", a follow-up "compare these on camera" becomes
+       "Compare the cameras of Motorola Edge 70 Pro, moto g67 power 5G, and Motorola Edge
+       60 Pro 5G". This is critical — without the expansion, retrieval gets a vague query
+       and the LLM can't tell which products to answer about.
 
   2. Expand product nicknames / abbreviations to the official product name as Motorola markets it. The
      KB content uses full marketing names, so retrieval is much better with the expanded form. Examples:
