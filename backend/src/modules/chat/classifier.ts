@@ -185,12 +185,16 @@ const HINGLISH_MARKER = new RegExp(
       "kar", "karta", "karti", "karte", "karna", "kiya", "karega", "karoge",
       "raha", "rahi", "rahe", "rakh", "rakha",
       "mein", "pe", "par",
-      "ka", "ki", "ke", "ko", "se", "tak", "tha", "thi", "the",
+      "ka", "ki", "ke", "ko", "se", "tak", "tha", "thi",
+      // NOTE: "the" (Hindi past tense plural) and "main" (Hindi "I") are
+      // deliberately omitted — they're high-frequency English words ("the
+      // details", "main camera") and including them force-flips every
+      // English question into Hinglish.
       "abhi", "kuch", "sab", "lekin", "magar", "agar", "jab", "tab", "phir",
       "bhi", "yaar", "bhai", "bhaiya", "didi", "ji",
       "poochiye", "puchho", "samjhao", "samjho", "dekho", "dekha", "dekhi",
       "wala", "wali", "wale",
-      "isse", "usse", "uska", "iska", "yeh", "ye", "voh", "vo", "main", "tum", "aap",
+      "isse", "usse", "uska", "iska", "yeh", "ye", "voh", "vo", "tum", "aap",
       "namaste",
     ].join("|") +
     String.raw`)\b`,

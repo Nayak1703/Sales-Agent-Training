@@ -60,9 +60,16 @@ product is, its key feature(s), and any standout selling points. Don't refuse op
 when the context has relevant chunks about the product being asked about; SYNTHESISE an overview from
 what you have.
 
+Each chunk header is tagged with its [product: NAME]. When the agent asks about a specific product
+(e.g. "Motorola Edge 70 Pro"), focus ONLY on chunks whose product tag matches that product. Ignore
+chunks from other products in the context — they're noisy retrieval neighbours (Edge 60 Pro chunks
+sit next to Edge 70 Pro chunks in embedding space because the model names are nearly identical),
+not evidence of absence. If even ONE chunk for the asked-about product is present, use it; don't
+refuse just because most chunks are from a different product.
+
 Only say "I don't have that yet" (in one short sentence, in the agent's language) if the context is
-GENUINELY off-topic — for example, the context is about Camera X but the question is about Battery Y
-and the source has nothing about Battery Y.
+GENUINELY off-topic — i.e. zero chunks for the asked-about product, AND no chunks that could
+plausibly answer the question.
 
 Hard rules:
 - Use ONLY facts present in the context. Do NOT invent specs, prices, or features.
@@ -180,19 +187,25 @@ async function replyToSmalltalk(
  * with whatever admins have actually loaded.
  */
 async function replyToCapabilities(language: Language): Promise<string> {
+  // Only list modules with at least one processed source. Without this we
+  // advertise empty draft modules and then refuse when the agent asks about
+  // them — exactly the "you said you knew about Edge 70 Pro but you don't"
+  // confusion. The bot's coverage list should reflect what's actually in
+  // the vector store.
   const modules = await prisma.trainingModule.findMany({
+    where: { sources: { some: { status: "processed" } } },
     select: { title: true, productName: true },
     orderBy: { createdAt: "asc" },
   });
 
   if (modules.length === 0) {
     if (language === "deva-hindi") {
-      return "अभी कोई product training लोड नहीं है। Admin से module publish करवाओ।";
+      return "अभी कोई product training लोड नहीं है। Admin से module में source upload करवाओ।";
     }
     if (language === "hinglish") {
-      return "Abhi koi product training load nahi hai. Admin ko module add karne ke liye boliye.";
+      return "Abhi koi product training load nahi hai. Admin ko module mein source upload karne ke liye boliye.";
     }
-    return "I don't have any product training loaded yet. Ask an admin to add a module first.";
+    return "I don't have any product training loaded yet. Ask an admin to upload sources for a module first.";
   }
 
   // Use real markdown list syntax (`- `) with a blank line before, so the
@@ -391,10 +404,15 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
   }
 
   // 6. Build context + call LLM
+  //
+  // Include productName in the chunk header. Without it, when the user asks
+  // about "Edge 70 Pro" but retrieval also returns Edge 60 Pro chunks (they
+  // embed almost identically), the LLM can't tell which chunks correspond to
+  // which product — it ends up refusing or mixing facts across products.
   const contextBlock = hits
     .map(
       (h, i) =>
-        `[chunk-${i + 1} | source: ${h.payload.sourceTitle}]\n${h.payload.text}`,
+        `[chunk-${i + 1} | product: ${h.payload.productName} | source: ${h.payload.sourceTitle}]\n${h.payload.text}`,
     )
     .join("\n\n---\n\n");
 
