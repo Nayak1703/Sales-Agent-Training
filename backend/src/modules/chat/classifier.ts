@@ -70,15 +70,24 @@ Intent rules:
                   - "tight budget mein konsa lena chahiye"
                   - "I have tight budget what should I buy I need phone"
 - smalltalk     : greetings, thanks, goodbyes, identity questions like "who are you" / "what can you do",
-                  AND any message that is the agent correcting, contradicting, or disagreeing with your
-                  previous reply — even when their correction mentions a product or fact.
-                  Examples: "hi", "good morning", "thanks", "bye", "ok", "tum kaun ho",
-                  "that's wrong", "no it's X not Y", "actually it is Motorola Edge 70 not 50",
-                  "galat hai", "nahin yeh sahi nahi hai".
-                  The deciding factor is the *speech act*: pointing out an error is smalltalk,
-                  asking a new product question is product_info. If the message both corrects AND
-                  asks a fresh question, prefer smalltalk so the bot can acknowledge the correction
-                  first.
+                  AND any message that is the agent CORRECTING, CONFIRMING, ACKNOWLEDGING, or otherwise
+                  conversationally responding to your previous reply — even when their message mentions
+                  a product or fact.
+                  Examples:
+                  - greetings: "hi", "good morning", "namaste"
+                  - acknowledgement: "ok", "got it", "samjha", "thik hai", "nice", "thanks"
+                  - corrections: "that's wrong", "no it's X not Y", "actually it is Motorola Edge 70
+                    not 50", "galat hai"
+                  - identity: "tum kaun ho", "what can you do"
+                  - confirmations / observations about your last reply: "you don't have X", "so you
+                    only have Y", "the bot has Z", "I ask for confirmation", "confirm please",
+                    "is that right", "so you can't tell me", "haan bas itna hi?"
+                  - meta about the conversation: "say again", "repeat", "samjhao".
+                  The deciding factor is the *speech act*: if the agent is engaging with what YOU
+                  just said (confirming, correcting, asking you to clarify) rather than asking a
+                  fresh product question, it's smalltalk. When in doubt between unknown and smalltalk,
+                  prefer smalltalk — the bot can then respond conversationally with context from
+                  history instead of refusing.
 - capabilities  : the agent is asking WHICH PRODUCTS / HOW MANY products / WHAT TOPICS are in your
                   training material. They want a scope/coverage answer, not a feature answer.
                   Examples: "what motorola products do you know about", "how many phones are you

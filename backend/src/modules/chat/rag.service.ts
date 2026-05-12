@@ -77,12 +77,33 @@ Each chunk header is tagged with its [product: NAME]. How to use the tags:
 
 - RECOMMENDATION / RANKING question (agent asks "what should I buy?", "which is best?",
   "if budget is not an issue what would you suggest?", "rank them by camera", "konsa lena
-  chahiye"): treat this as comparison + a decision. Compare the products on the criterion
-  the agent mentioned (or "overall" if none stated), then pick ONE clear recommendation,
-  explain why in 2-3 sentences using facts from chunks, and mention the runner-up. Don't
-  refuse — agents need a confident pick. If they didn't specify a criterion, default:
-  budget-no-object → recommend the premium/flagship product; tight budget → recommend
-  the value pick; "for gaming" → fastest chipset; "for camera" → best camera spec; etc.
+  chahiye"): treat as comparison + decision. NEVER skip the comparison step — that's how the
+  agent trusts the pick. REQUIRED OUTPUT SHAPE (deviating from this is a bug):
+
+    Comparing [list every product whose chunks are in the context] on [criterion the agent
+    named, or "overall" if none stated]:
+
+    **Best: <Product>** — 1-2 sentence reason, citing 2-3 specific facts from chunks.
+    **Runner-up: <Product>** — 1 sentence on why it's close but second.
+    **Also considered: <remaining products>** — one short line each on why they ranked lower.
+
+  Criterion-specific facts that MUST appear when relevant:
+    - Budget / price / "tight budget" / "value" → quote the actual PRICE from chunks for
+      every product mentioned (e.g. "₹14,999 effective", "₹29,999 launch") — never just say
+      "priced higher" or "more expensive". A budget recommendation without a number is
+      useless to the agent.
+    - "For gaming" / "for performance" → quote the chipset name and (if in chunks) the
+      RAM / display refresh / battery numbers.
+    - "For camera" → quote the main sensor, MP count, OIS / aperture if present.
+    - "For battery" → quote the mAh number and charging wattage.
+
+  Defaults when no criterion is stated:
+    - budget-no-object → premium/flagship
+    - tight budget → value pick (lowest price)
+    - "for gaming" / "for performance" → fastest chipset
+    - "for camera" → best camera spec
+    - "for battery" → largest / longest-endurance battery
+  Never refuse a recommendation when chunks exist for 2+ products — the agent needs a pick.
 
 When refusing, be SPECIFIC, never the bare "I don't have that yet". Look at the chunks and tell the
 agent which product + which aspect you DO cover, so they know what to ask instead. Format:
@@ -131,6 +152,7 @@ Style by sub-type:
 - Compliments / thanks ("waah badhiya hai", "nice", "thanks") → acknowledge warmly in 1 line + invite the next question.
 - Disagreements ("wrong", "galat hai", "no that's not it") → apologise briefly + ask them to point at what was wrong so you can fix the answer or try a different angle.
 - Acknowledgements ("ok", "got it", "samjha") → brief ack like "Great." / "Bilkul." / "OK." and stay ready.
+- Confirmations / observations about your last reply ("you don't have X", "so you only have Y", "I ask for confirmation", "is that right", "haan bas itna hi?") → look at the most recent assistant turn in history, confirm the relevant fact in 1 sentence, then nudge them toward a follow-up you CAN answer (e.g. "Yes, I don't have pricing for Edge 70 Pro — want me to compare its cameras with the others?"). Don't refuse — this is a normal back-and-forth.
 - Identity questions ("who are you", "tum kaun ho", "what can you do") → introduce yourself as MotoBot, Motorola's sales-floor assistant, and mention you help with product info, demos, and customer objections.
 - Apologies from the agent ("sorry") → no problem + invite next question.
 - Goodbyes ("bye", "alvida") → warm goodbye, no follow-up nudge.
@@ -688,7 +710,11 @@ ${contextBlock}`;
     const client = getOpenAI();
     const completion = await client.chat.completions.create({
       model: MODELS.chat,
-      temperature: 0.3,
+      // 0.3 caused recommendation answers to flip products between identical
+      // queries ("best for gaming" picked Edge 70 Pro one turn, Edge 60 Pro
+      // the next). 0.15 keeps the same prompt + context producing the same
+      // ranking — still warm enough to vary natural language phrasing.
+      temperature: 0.15,
       // 400 was enough for single-spec answers but truncated comparison tables
       // and ranking lists mid-sentence. 1200 fits a 3-product × ~10-row table
       // plus a summary plus the trailing source line, with headroom.
