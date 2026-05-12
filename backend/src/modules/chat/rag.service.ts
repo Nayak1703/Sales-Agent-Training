@@ -84,9 +84,14 @@ Each chunk header is tagged with its [product: NAME]. How to use the tags:
   budget-no-object → recommend the premium/flagship product; tight budget → recommend
   the value pick; "for gaming" → fastest chipset; "for camera" → best camera spec; etc.
 
-Only say "I don't have that yet" (in one short sentence, in the agent's language) if the context is
-GENUINELY off-topic — i.e. zero chunks for any of the products the agent asked about, AND no chunks
-that could plausibly answer the question.
+When refusing, be SPECIFIC, never the bare "I don't have that yet". Look at the chunks and tell the
+agent which product + which aspect you DO cover, so they know what to ask instead. Format:
+  "I don't have <ASPECT> for <PRODUCT> — my <PRODUCT> source covers <WHAT IT DOES COVER, 3-6 words>.
+  Want me to <suggest a concrete next question>?"
+Example: "I don't have pricing for the Motorola Edge 70 Pro — my Edge 70 Pro source covers
+Nightography camera features. Want me to compare its cameras with the other phones instead?"
+Only refuse if the context is GENUINELY off-topic — zero chunks for any of the products the agent
+asked about, AND no chunks that could plausibly answer.
 
 Hard rules:
 - Use ONLY facts present in the context. Do NOT invent specs, prices, or features.
@@ -520,6 +525,7 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
   const TOTAL_LIMIT = 8;
   let hits: SearchHit[] = [];
   let retrievalMax: number | null = null;
+  let resolvedNames: string[] = [];
   try {
     const [vec] = await embed([cls.standaloneQuery]);
 
@@ -537,7 +543,7 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
     );
 
     const overrideName = input.productHintOverride;
-    const resolvedNames = overrideName
+    resolvedNames = overrideName
       ? [overrideName]
       : await resolveProductHintsToStoredNames(augmentedHints);
 
@@ -603,12 +609,21 @@ export async function chat(input: ChatInput): Promise<ChatResult> {
   }
 
   // 5. Confidence gate
+  //
+  // When 2+ products were resolved (comparison / recommendation queries),
+  // we trust per-product retrieval and bypass the gate even if individual
+  // chunk scores are mediocre. Generic recommendation queries like "what
+  // should I buy on tight budget" don't embed strongly against any single
+  // chunk, so they'd always fail the gate — but we explicitly know which
+  // products to compare, so the LLM can still build a useful answer.
   const aboveThreshold = hits.filter(
     (h) => h.score >= env.RETRIEVAL_CHUNK_THRESHOLD,
   ).length;
+  const gateNeeded = resolvedNames.length < 2;
   const passes =
-    (retrievalMax ?? 0) >= env.RETRIEVAL_MIN_TOP_SCORE &&
-    aboveThreshold >= env.RETRIEVAL_MIN_CHUNKS;
+    !gateNeeded ||
+    ((retrievalMax ?? 0) >= env.RETRIEVAL_MIN_TOP_SCORE &&
+      aboveThreshold >= env.RETRIEVAL_MIN_CHUNKS);
 
   if (!passes) {
     logger.info(

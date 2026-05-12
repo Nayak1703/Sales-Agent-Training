@@ -54,14 +54,21 @@ Intent rules:
                   "rank them by camera", "konsa lena chahiye", "kya buy karna chahiye",
                   "recommend me one".
 - objection_handling : the agent describes a SPECIFIC customer/client speaking or behaving, and wants
-                  a ready-to-speak reply. The message MUST reference a customer, client, buyer, or
-                  third-person subject (he/she/they/wo/yeh customer). A message that ONLY frames the
-                  agent's own constraint ("I have tight budget", "main ke paas paisa kam hai",
-                  "budget tight hai") with NO explicit customer reference is product_info recommendation,
-                  NOT objection_handling — the agent is asking which phone to recommend, not how to
-                  rebut a customer.
+                  a ready-to-speak reply. The message MUST contain at least one of these tokens
+                  (case-insensitive): "customer", "client", "buyer", "shopper", "wo (he/she)", "uska",
+                  "yeh customer", "user keh raha", "client ka". A hypothetical / conditional question
+                  about a budget situation ("if budget is tight", "agar budget kam ho", "tight budget
+                  what should I buy", "for low budget") with NO explicit customer/client/buyer token
+                  is product_info recommendation, NEVER objection_handling — the agent is asking which
+                  phone to recommend (for themselves OR for an unnamed future customer), not how to
+                  rebut a customer who is in front of them.
                   Examples: "client bol raha hai usse pasand nahi aaya", "customer says it's expensive",
                   "wo Samsung dikha raha hai", "customer wants a discount", "buyer is comparing with Nord 5".
+                  COUNTER-examples (these are product_info, not objection_handling):
+                  - "if budget is tight what should I buy"
+                  - "for low budget what to recommend"
+                  - "tight budget mein konsa lena chahiye"
+                  - "I have tight budget what should I buy I need phone"
 - smalltalk     : greetings, thanks, goodbyes, identity questions like "who are you" / "what can you do",
                   AND any message that is the agent correcting, contradicting, or disagreeing with your
                   previous reply — even when their correction mentions a product or fact.
