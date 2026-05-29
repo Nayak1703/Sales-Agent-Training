@@ -29,24 +29,24 @@ function LoginPageInner() {
 
   return (
     <section className="relative isolate flex flex-1 items-center justify-center px-5 py-16 sm:px-8 sm:py-24">
-      <div className="bg-batwing-glow absolute inset-0 -z-10" aria-hidden />
+      <div className="bg-batwing-glow breathe-glow absolute inset-0 -z-10" aria-hidden />
       <div className="bg-dotgrid absolute inset-0 -z-10" aria-hidden />
 
       <div className="w-full max-w-md">
         {/* Brand mark */}
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="relative mb-4">
+          <div className="relative mb-4 breathe">
             <div
               aria-hidden
               className="absolute inset-0 -z-10 scale-150 rounded-full bg-moto-batwing/30 blur-2xl"
             />
             <Image
-              src="/logo-placeholder.svg"
-              alt=""
-              aria-hidden
-              width={48}
-              height={48}
+              src="/motorola-logo.webp"
+              alt="Motorola"
+              width={56}
+              height={56}
               priority
+              className="rounded-full"
             />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-mute-50 sm:text-3xl">

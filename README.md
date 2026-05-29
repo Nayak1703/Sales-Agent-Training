@@ -4,6 +4,14 @@
 >
 > **Status:** ✅ Demo-ready (localhost). 47 commits on `main`. Built solo, ~5 working days.
 
+**🌐 Live demo:** https://motorola.schbanglabs.com/
+
+**Admin login (live + local seed):**
+- Email: `admin@moto.com`
+- Password: `motoAdmin@123`
+
+> Agent login uses phone + OTP (in dev/demo the OTP is shown directly on the login form — no Twilio needed).
+
 **Live docs in this repo:**
 - [`docs/mvp-plan.md`](docs/mvp-plan.md) — full architecture spec (RAG pipeline, schema, AI reliability layer)
 - [`docs/DEPLOY-DOKPLOY.md`](docs/DEPLOY-DOKPLOY.md) — production deploy plan (Dokploy + EC2 + RDS)
@@ -115,7 +123,7 @@ npm run dev
 | http://localhost:4000/health/ready | Backend + Postgres + Redis + Qdrant |
 | http://localhost:6333/dashboard | Qdrant collection browser |
 
-**Default admin:** `admin@motorola.test` / `ChangeMe!123`
+**Default admin:** `admin@moto.com` / `motoAdmin@123` (set via `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD` in `backend/.env`)
 
 ---
 

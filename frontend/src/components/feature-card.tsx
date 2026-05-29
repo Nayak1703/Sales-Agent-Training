@@ -20,7 +20,7 @@ export function FeatureCard({
   accent = "neutral",
 }: FeatureCardProps) {
   return (
-    <div className="card-surface group relative overflow-hidden rounded-2xl p-6">
+    <div className="card-surface group relative overflow-hidden rounded-2xl p-7 sm:p-8">
       <div
         aria-hidden
         className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${accentClass[accent]} opacity-50 transition-opacity duration-300 group-hover:opacity-80`}

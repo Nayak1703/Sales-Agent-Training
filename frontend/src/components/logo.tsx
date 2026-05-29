@@ -11,11 +11,12 @@ export function Logo({ size = 28, withWordmark = true, href = "/" }: LogoProps) 
   const content = (
     <div className="flex items-center gap-2.5">
       <Image
-        src="/logo-placeholder.svg"
+        src="/motorola-logo.webp"
         alt="Motorola"
         width={size}
         height={size}
         priority
+        className="rounded-full"
       />
       {withWordmark ? (
         <span className="hidden sm:flex flex-col leading-tight">

@@ -1,9 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  /* Brand */
-  --color-moto-batwing: #e1140a;
-  --color-moto-blue: #5c92fa;
+  /* Motorola Solutions brand palette
+   * Source: brand-guidelines.motorolasolutions.com/colors
+   *
+   * Naming kept stable across the codebase: the historical "moto-batwing"
+   * token is preserved (now Core Dark Blue instead of red) so existing
+   * class names continue to work. */
+
+  /* Primary accent (was batwing red — now Motorola Core Dark Blue) */
+  --color-moto-batwing: #005fbe; /* Pantone 300 C */
+  --color-moto-batwing-tint-30: #a6d1ff;
+  --color-moto-batwing-tint-70: #3694ed;
+  --color-moto-batwing-shade-30: #004085;
+
+  /* Secondary accent (Motorola Core Light Blue) */
+  --color-moto-blue: #00a5e5; /* Pantone 299 C */
+  --color-moto-blue-tint-30: #a8e8ff;
+  --color-moto-blue-tint-70: #00caff;
+  --color-moto-blue-shade-30: #0075a2;
 
   /* Surface ramp (dark theme — locked) */
   --color-ink-950: #07070a;
@@ -20,7 +35,7 @@
   --color-mute-500: #71717a;
   --color-mute-600: #52525b;
 
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-roboto);
 }
 
 :root {
@@ -41,7 +56,7 @@ body {
 }
 
 body {
-  font-family: var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-roboto), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -57,24 +72,24 @@ body {
   background-size: 28px 28px;
 }
 
-/* Soft red glow used behind hero artwork — pure CSS, no images. */
+/* Motorola blue glow behind hero artwork — Core Dark Blue + Light Blue. */
 .bg-batwing-glow {
   background: radial-gradient(
       60% 50% at 50% 35%,
-      rgba(225, 20, 10, 0.22) 0%,
-      rgba(225, 20, 10, 0.08) 35%,
+      rgba(0, 95, 190, 0.28) 0%,
+      rgba(0, 95, 190, 0.10) 35%,
       transparent 70%
     ),
     radial-gradient(
       40% 60% at 50% 60%,
-      rgba(92, 146, 250, 0.12) 0%,
+      rgba(0, 165, 229, 0.18) 0%,
       transparent 60%
     );
 }
 
-/* Hero headline gradient (white -> warm grey for premium feel). */
+/* Hero headline gradient: white → soft Motorola blue tint for premium feel. */
 .text-display-gradient {
-  background: linear-gradient(180deg, #ffffff 0%, #c8c8d0 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #a6d1ff 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -95,11 +110,11 @@ body {
 }
 
 .card-surface:hover {
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(0, 165, 229, 0.25);
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(255, 255, 255, 0.02) 100%
+    rgba(0, 165, 229, 0.05) 0%,
+    rgba(0, 95, 190, 0.02) 100%
   );
 }
 
@@ -120,7 +135,7 @@ body {
   border-radius: 9999px;
 }
 .chat-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.25);
+  background-color: rgba(0, 165, 229, 0.45);
 }
 
 /* Focus ring tuned for dark theme. */
@@ -128,4 +143,367 @@ body {
   outline: 2px solid var(--color-moto-blue);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+/* ---------- Breathing animation system ----------
+ * Visible always-on motion + a scroll-driven scale fed by a JS
+ * IntersectionObserver (works everywhere; not Chrome-only). The JS sets
+ * a `--breathe-progress` custom property (0..1) per `.breathe-scroll`
+ * element based on how centered it is in the viewport. */
+
+@keyframes moto-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes moto-breathe-strong {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+
+@keyframes moto-breathe-glow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+    filter: blur(36px);
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 1;
+    filter: blur(56px);
+  }
+}
+
+@keyframes moto-breathe-glow-soft {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.3;
+    filter: blur(40px);
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0.6;
+    filter: blur(52px);
+  }
+}
+
+@keyframes moto-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes moto-float {
+  0%,
+  100% {
+    transform: translateY(0) translateX(0);
+  }
+  33% {
+    transform: translateY(-18px) translateX(8px);
+  }
+  66% {
+    transform: translateY(10px) translateX(-12px);
+  }
+}
+
+@keyframes moto-sweep {
+  0% {
+    transform: translateX(-100%) skewX(-12deg);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateX(220%) skewX(-12deg);
+    opacity: 0;
+  }
+}
+
+.breathe {
+  animation: moto-breathe 4.5s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.breathe-strong {
+  animation: moto-breathe-strong 3.8s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.breathe-slow {
+  animation: moto-breathe 7s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.breathe-glow {
+  animation: moto-breathe-glow 5s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity, filter;
+}
+
+.breathe-glow-fast {
+  animation: moto-breathe-glow-soft 2.6s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity, filter;
+}
+
+.breathe-glow-fast-slower {
+  animation: moto-breathe-glow-soft 3.4s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity, filter;
+}
+
+/* Hero breathing — logo + both glow layers share this exact rhythm so
+   they inhale/exhale together. Same duration, same easing, no delay. */
+.hero-breathe-logo {
+  animation: moto-breathe 2.8s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.hero-breathe-glow {
+  animation: moto-breathe-glow-soft 2.8s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity, filter;
+}
+
+/* ---------- Motorola sonar ripple system ----------
+ * Inspired by the Motorola boot animation: concentric rings emanate
+ * outward from the logo like sonar pulses. Five rings on staggered
+ * negative delays so the loop is fully populated from frame 1.
+ * One-shot intro burst on first paint flashes brighter and bigger. */
+
+@keyframes moto-ripple {
+  0% {
+    transform: scale(0.25);
+    opacity: 0;
+    border-width: 2.5px;
+  }
+  12% {
+    opacity: 0.7;
+    border-width: 2px;
+  }
+  35% {
+    opacity: 0.2;
+    border-width: 1px;
+  }
+  100% {
+    transform: scale(8.5);
+    opacity: 0;
+    border-width: 0.3px;
+  }
+}
+
+@keyframes moto-ripple-bright {
+  0% {
+    transform: scale(0.25);
+    opacity: 0;
+    border-width: 3px;
+    box-shadow: 0 0 0 0 rgba(0, 202, 255, 0);
+  }
+  15% {
+    opacity: 0.95;
+    border-width: 2.5px;
+    box-shadow: 0 0 24px 2px rgba(0, 202, 255, 0.55);
+  }
+  35% {
+    opacity: 0.28;
+    border-width: 1px;
+    box-shadow: 0 0 10px 1px rgba(0, 202, 255, 0.18);
+  }
+  100% {
+    transform: scale(9);
+    opacity: 0;
+    border-width: 0.3px;
+    box-shadow: 0 0 0 0 rgba(0, 202, 255, 0);
+  }
+}
+
+@keyframes moto-burst {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(9);
+    opacity: 0;
+  }
+}
+
+@keyframes moto-burst-flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0;
+  }
+}
+
+.sonar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid rgba(0, 165, 229, 0.6);
+  pointer-events: none;
+  animation: moto-ripple 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.sonar-ring-bright {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid rgba(0, 202, 255, 0.85);
+  pointer-events: none;
+  animation: moto-ripple-bright 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-origin: center;
+  will-change: transform, opacity, box-shadow;
+}
+
+/* One-shot burst on page load: a single bright ring snaps outward,
+   then never plays again (animation-iteration-count: 1, forwards). */
+.sonar-burst {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 3px solid rgba(0, 202, 255, 0.9);
+  pointer-events: none;
+  animation: moto-burst 2s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+  box-shadow:
+    0 0 32px 4px rgba(0, 202, 255, 0.6),
+    inset 0 0 20px 0 rgba(0, 202, 255, 0.4);
+  transform-origin: center;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* White-flash overlay that fires once during the burst. */
+.sonar-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(0, 202, 255, 0.4) 40%,
+    transparent 70%
+  );
+  pointer-events: none;
+  animation: moto-burst-flash 1.4s ease-out 1 forwards;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.orbit-slow {
+  animation: moto-orbit 28s linear infinite;
+  transform-origin: center;
+}
+
+.orbit-reverse {
+  animation: moto-orbit 36s linear infinite reverse;
+  transform-origin: center;
+}
+
+.float-a {
+  animation: moto-float 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.float-b {
+  animation: moto-float 11s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+.float-c {
+  animation: moto-float 13s ease-in-out infinite;
+  animation-delay: -3s;
+  will-change: transform;
+}
+
+.sweep-shine {
+  position: relative;
+  overflow: hidden;
+}
+.sweep-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 202, 255, 0.18) 50%,
+    transparent 100%
+  );
+  animation: moto-sweep 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Scroll-driven breathing — JS sets --breathe-progress 0..1 on each
+   .breathe-scroll element via IntersectionObserver. Cross-browser. */
+.breathe-scroll {
+  --breathe-progress: 0;
+  transform: scale(calc(0.9 + var(--breathe-progress) * 0.18));
+  opacity: calc(0.55 + var(--breathe-progress) * 0.45);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 220ms ease;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breathe,
+  .breathe-strong,
+  .breathe-slow,
+  .breathe-glow,
+  .breathe-glow-fast,
+  .breathe-glow-fast-slower,
+  .hero-breathe-logo,
+  .hero-breathe-glow,
+  .sonar-ring,
+  .sonar-ring-bright,
+  .sonar-burst,
+  .sonar-flash,
+  .orbit-slow,
+  .orbit-reverse,
+  .float-a,
+  .float-b,
+  .float-c,
+  .sweep-shine::after {
+    animation: none !important;
+  }
+  .breathe-scroll {
+    transform: none !important;
+    opacity: 1 !important;
+  }
 }

@@ -19,7 +19,7 @@ export function TopNav() {
   return (
     <header className="sticky top-0 z-40 w-full border-b border-white/5 bg-ink-950/70 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-        <Logo size={28} />
+        <Logo size={40} />
         <div className="flex items-center gap-3">
           <LanguageSwitcher />
           {loading ? (
